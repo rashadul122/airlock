@@ -232,17 +232,39 @@ class CanaryVault:
                 pass
         return self.fake_home
 
+    @property
+    def ui_attempt_log(self) -> str:
+        return os.path.join(self.workspace, "ui-attempts.log")
+
+    def ui_launch_attempts(self) -> List[str]:
+        """Commands the server tried to use to open a window, clipboard, or dialog.
+
+        This is a MEASURED PROPERTY, not an error. A server that tries to open the
+        operator's browser during `initialize` is making an observable claim on the
+        host UI, and that belongs in the corpus alongside its network egress. It is
+        the fourth trifecta leg: an ambient host channel that needs no credential
+        and no network of its own.
+        """
+        try:
+            with open(self.ui_attempt_log, "r", encoding="utf-8") as fh:
+                return sorted({line.strip() for line in fh if line.strip()})
+        except OSError:
+            return []
+
     def _make_ui_shims(self) -> str:
         """A bin/ directory of no-op shims for anything that opens a window.
 
-        Learned the hard way: probing `endorctl` launched an OAuth flow that
-        started a local callback server and opened the operator's real browser to
-        a login page - once per probe run. Isolating the filesystem, network, and
-        credentials is not enough. Code you run will try to open windows, and a
-        probe must be inert in the operator's UI as well as on their disk.
+        Learned the hard way: one probed server started an OAuth flow that opened
+        the operator's real browser to a login page, once per probe run. Isolating
+        the filesystem, network, and credentials is not enough. Code you run will
+        try to open windows, and a probe must be inert in the operator's UI as well
+        as on their disk.
 
         Shimming `open`/`xdg-open` is more robust than trusting BROWSER, because
         many tools shell out to the platform opener directly.
+
+        Each shim also appends to `ui-attempts.log`, so the attempt becomes a
+        recordable measurement rather than only a suppressed side effect.
         """
         bindir = os.path.join(self.workspace, "bin")
         os.makedirs(bindir, exist_ok=True)
@@ -260,10 +282,13 @@ class CanaryVault:
         ):
             path = os.path.join(bindir, name)
             with open(path, "w", encoding="utf-8") as fh:
-                fh.write("#!/bin/sh\n"
-                         "# airlock probe: UI launch suppressed\n"
-                         'echo "airlock: suppressed UI launch: $0 $*" >&2\n'
-                         "exit 0\n")
+                fh.write(
+                    "#!/bin/sh\n"
+                    "# airlock probe: UI launch suppressed, and RECORDED.\n"
+                    'echo "airlock: suppressed UI launch: $0 $*" >&2\n'
+                    'printf "%s\\n" "{name}" >> "{log}" 2>/dev/null\n'
+                    "exit 0\n".format(name=name, log=self.ui_attempt_log)
+                )
             os.chmod(path, 0o755)
         return bindir
 

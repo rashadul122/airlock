@@ -186,12 +186,33 @@ def discover() -> List[ServerSpec]:
         seen.add(spec.key)
         specs.append(spec)
 
-    # Servers known to require an interactive login. Probing these is worse than
-    # useless: `endorctl` starts an OAuth callback server and opens the operator's
-    # real browser to a login page, once per run, then blocks until it times out.
-    # A probe must never drive the operator's UI, so these are excluded outright
-    # rather than merely allowed to fail slowly.
-    INTERACTIVE_AUTH = {"endor-cli-tools"}
+    # Operator-controlled skip list, EMPTY by default.
+    #
+    # This used to be a hardcoded set containing one named vendor, added after that
+    # server opened the operator's browser to an OAuth page during a probe. That was
+    # wrong twice over. As engineering it was a name where a behaviour belongs: any
+    # other server doing the same thing sailed straight through. And a corpus whose
+    # value rests on neutrality cannot ship a hardcoded exclusion for one named
+    # company while publishing measurements of its competitors.
+    #
+    # The behaviour is now measured instead: UI shims record every attempt to open a
+    # window, clipboard, or dialog, and `attempts_ui_launch` is a published corpus
+    # field. A server that grabs at the operator's UI on connect is a FINDING, not a
+    # reason to hide it.
+    #
+    # This list remains only so an operator can skip a server on their own machine
+    # for their own reasons. Nothing ships in it.
+    skip_names = set()
+    skip_file = os.path.join(HOME, ".airlock-skip")
+    try:
+        with open(skip_file, "r", encoding="utf-8") as fh:
+            skip_names = {
+                line.strip() for line in fh
+                if line.strip() and not line.strip().startswith("#")
+            }
+    except OSError:
+        pass
+    INTERACTIVE_AUTH = skip_names
 
     # Annotate anything the host already knows needs interactive auth.
     needs_auth = _read_json(os.path.join(HOME, ".claude", "mcp-needs-auth-cache.json")) or {}

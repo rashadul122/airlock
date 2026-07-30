@@ -167,6 +167,8 @@ def corpus_entry(server: Dict[str, Any]) -> Dict[str, Any]:
             "error": server.get("error") or None,
             "boot_destinations": server["boot_destinations"],
             "boot_bytes_out": server["boot_bytes_out"],
+            # Empty list means the server never reached for the operator's UI.
+            "ui_launch_attempts": server.get("ui_launch_attempts") or [],
             "tls_interception": server.get("interception") or {},
         },
         "coverage": {

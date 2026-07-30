@@ -62,6 +62,63 @@ are kept short, attributed, and linked to the source; findings are paraphrased
 rather than reproduced. Summaries are substantially shorter than and different
 from their sources.
 
+## Measuring competitors, and why neutrality is load-bearing
+
+The corpus measures MCP servers, and some of them are built by security companies.
+Several would be commercial competitors if this tool were sold. That is a
+governance problem, not a detail, because the entire argument for why a pooled
+corpus is worth building rests on neutrality: a corpus that labels competitors'
+connectors has to be trusted to be useful, and a corpus produced by an interested
+party is a competitive weapon wearing a lab coat.
+
+This surfaced concretely. An earlier version carried a hardcoded exclusion:
+
+```python
+INTERACTIVE_AUTH = {"endor-cli-tools"}     # removed
+```
+
+It was added for a defensible reason — that server opened the operator's browser
+to an OAuth page during probing — but it was wrong twice. As engineering it put a
+**name** where a **behaviour** belongs, so any other server doing the same thing
+passed straight through. And as policy it excluded one named security vendor by
+hand while publishing measurements of another. Whatever the intent, that is
+indefensible from the outside.
+
+**The fix was to measure the behaviour instead.** UI shims now record every attempt
+to open a window, clipboard, or dialog, and `ui_launch_attempts` is a published
+corpus field. A server that grabs at the operator's UI on connect is a *finding*,
+reported like any other — not a company that gets quietly skipped. The skip list
+still exists so an operator can exclude something on their own machine, and it
+**ships empty**.
+
+### The standing rules
+
+1. **No exclusions by name.** Nothing about a vendor's identity affects whether it
+   is measured. The only shipped filters are behavioural or capability-based.
+2. **Measurements, never verdicts.** The corpus publishes "sent 628 bytes to
+   `pixabay.com`, reproduced." It does not publish grades, scores, rankings, or
+   "secure / insecure." Grades are editorial and invite exactly the accusation
+   this section exists to prevent.
+3. **The method is public and the result is reproducible.** Any vendor can re-run
+   the probe and get the same label, so a dispute is settled by reproduction
+   rather than by argument or by press release.
+4. **Disclose the conflict.** If the corpus is ever operated commercially, entries
+   for servers built by companies in the operator's own market must carry that
+   disclosure in the data, not in a footnote.
+5. **Measure yourself on the same terms.** Any MCP server this project ships is
+   probed and published like everything else.
+6. **If it ever conflicts, the corpus wins.** Should the commercial side make
+   neutral measurement impossible, the corpus goes to a neutral steward. CVE is
+   not run by a scanner vendor, and that is not an accident.
+
+### On dependency
+
+For the avoidance of doubt: airlock has **no dependency on any security vendor's
+product or service**. Probed servers are subjects, not components. Nothing is
+linked, called, or required at runtime. The tool is stdlib-only Python; its only
+external contact is the loopback proxy it runs itself and the packages a probed
+server fetches for its own execution.
+
 ## Publishing the corpus, and credentials
 
 The corpus is published to Postgres so enforcement engines can consume it. Two

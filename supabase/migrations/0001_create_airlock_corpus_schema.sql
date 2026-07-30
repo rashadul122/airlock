@@ -157,3 +157,9 @@ from public.servers s, unnest(s.boot_destinations) as d
 where d not in ('registry.npmjs.org','nodejs.org','pypi.org','files.pythonhosted.org');
 
 alter view public.boot_egress set (security_invoker = on);
+
+alter table public.servers
+  add column if not exists ui_launch_attempts text[] not null default '{}';
+
+comment on column public.servers.ui_launch_attempts is
+  'Commands the server tried to use to open a window, clipboard, or dialog during probing. The fourth trifecta leg: an ambient host channel requiring no credential and no network. Replaced a hardcoded vendor-name exclusion: the behaviour is measured and published rather than a named company being skipped.';

@@ -86,6 +86,10 @@ class ServerLabel:
     probe_method: str = "differential-canary"
     boot_destinations: List[str] = field(default_factory=list)
     boot_bytes_out: int = 0
+    # Commands the server tried to use to open a window, clipboard, or dialog.
+    # The fourth trifecta leg: an ambient host channel needing no credential and
+    # no network. A published finding, not a reason to exclude the server.
+    ui_launch_attempts: List[str] = field(default_factory=list)
     tools: List[ToolLabel] = field(default_factory=list)
     tools_total: int = 0
     tools_probed: int = 0
@@ -480,6 +484,7 @@ def probe_server(spec: ServerSpec, workspace: str,
             watcher.stop()
         i, t = recorder.interception_rate()
         label.interception = {"intercepted": i, "tls_flows": t}
+        label.ui_launch_attempts = vault.ui_launch_attempts()
         recorder.stop()
         label.elapsed_s = round(time.time() - started, 1)
     return label
