@@ -273,6 +273,30 @@ def cmd_guard(argv: Sequence[str]) -> int:
     return 1
 
 
+# ---------------------------------------------------------------- report
+
+def cmd_report(argv: Sequence[str]) -> int:
+    """Run every read-only check and write a deliverable PDF."""
+    from airlock.pdfreport import collect, build
+
+    _rule("airlock report — deliverable PDF")
+    out = next((a for a in argv if not a.startswith("-")), None)
+    if out is None:
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        os.makedirs(os.path.join(root, "reports"), exist_ok=True)
+        out = os.path.join(root, "reports", "airlock-scan-report.pdf")
+
+    print("  running checks ...")
+    data = collect()
+    build(out, data)
+    colour = {"critical": RED, "high": YEL, "clear": GRN}[data["verdict"]]
+    print("  verdict        {}{}{}".format(colour, data["verdict"].upper(), RST))
+    print("  critical/high  {} / {}".format(
+        data["counts"]["critical"], data["counts"]["high"]))
+    print("  written        {}".format(out))
+    return 0
+
+
 # ---------------------------------------------------------------- doctor
 
 def cmd_doctor(argv: Sequence[str]) -> int:
@@ -340,6 +364,7 @@ COMMANDS: Dict[str, Tuple[Callable[[Sequence[str]], int], str]] = {
     "probe":  (cmd_probe,  "what do my connectors actually do?      (launches them)"),
     "watch":  (cmd_watch,  "alert me when a sensitive file leaves   (live)"),
     "guard":  (cmd_guard,  "freeze dangerous commands before they run"),
+    "report": (cmd_report, "write a deliverable PDF of every read-only check"),
     "doctor": (cmd_doctor, "what is installed, protected, and not"),
 }
 
