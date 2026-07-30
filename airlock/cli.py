@@ -334,6 +334,88 @@ def cmd_report(argv: Sequence[str]) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- auto
+
+def cmd_auto(argv: Sequence[str]) -> int:
+    """Show, install or remove the automatic scan triggers."""
+    from airlock import autoscan
+
+    _rule("airlock auto — automatic scanning")
+
+    if "--uninstall" in argv:
+        for line in autoscan.plan_remove():
+            print(line.render())
+        if "--apply" not in argv:
+            print("\n  dry run. Re-run with --apply to remove.")
+            return 0
+        for d in autoscan.remove():
+            print("  {}removed{} {}".format(YEL, RST, d))
+        return 0
+
+    if "--install" in argv:
+        for line in autoscan.plan():
+            print(line.render())
+        if "--apply" not in argv:
+            print("\n  {}dry run — nothing written.{}".format(BOLD, RST))
+            print("  Re-run with --apply to install:")
+            print("    airlock auto --install --apply")
+            print("\n  Your settings.json is backed up first, existing hooks are kept,")
+            print("  and `airlock auto --uninstall --apply` reverses everything.")
+            return 0
+        for d in autoscan.apply():
+            print("  {}+{} {}".format(GRN, RST, d))
+        print("\n  automatic scanning is on. Verify with: airlock auto")
+        return 0
+
+    st = autoscan.status()
+    labels = {
+        "session-start": "agent session begins  -> airlock check",
+        "pre-bash": "agent runs a command  -> airlock guard",
+        "shell-preexec": "you type a command    -> airlock guard",
+        "daily": "every morning         -> surface + memory",
+    }
+    for key, blurb in labels.items():
+        on = st.get(key)
+        mark = "{}ON {}".format(GRN, RST) if on else "{}off{}".format(DIM, RST)
+        print("  [{}]  {:<15} {}".format(mark, key, blurb))
+    live = sum(1 for v in st.values() if v)
+    if live == 0:
+        print("\n  {}No automatic scanning.{} Every check runs only when you type it."
+              .format(YEL, RST))
+        print("  Turn it on:  airlock auto --install")
+    else:
+        print("\n  {}/{} triggers active.".format(live, len(st)))
+    return 0
+
+
+# --------------------------------------------------------- guard (hook mode)
+
+def cmd_guard_stdin(argv: Sequence[str]) -> int:
+    """PreToolUse hook entry point: reads the tool call as JSON on stdin.
+
+    Exits non-zero to block the command. Anything it cannot parse is allowed —
+    a hook that fails closed on malformed input would wedge the agent, and this
+    gate exists to stop exfiltration, not to be a availability risk.
+    """
+    from airlock.interdict import evaluate_command
+
+    try:
+        payload = json.load(sys.stdin)
+    except (ValueError, OSError):
+        return 0
+    tool = payload.get("tool_name") or ""
+    if tool != "Bash":
+        return 0
+    command = (payload.get("tool_input") or {}).get("command") or ""
+    inter = evaluate_command(command, actor="the agent")
+    if inter is None:
+        return 0
+    print(inter.render(), file=sys.stderr)
+    print("\n  BLOCKED by airlock. Run `airlock guard \'<cmd>\'` to review "
+          "and approve it.", file=sys.stderr)
+    return 2
+
+
 # ---------------------------------------------------------------- doctor
 
 def cmd_doctor(argv: Sequence[str]) -> int:
@@ -403,6 +485,8 @@ COMMANDS: Dict[str, Tuple[Callable[[Sequence[str]], int], str]] = {
     "guard":  (cmd_guard,  "freeze dangerous commands before they run"),
     "surface": (cmd_surface, "scan skills, hooks, agents and instructions"),
     "report": (cmd_report, "write a deliverable PDF of every read-only check"),
+    "auto": (cmd_auto, "turn automatic scanning on or off"),
+    "guard-stdin": (cmd_guard_stdin, "hook entry point (reads JSON on stdin)"),
     "doctor": (cmd_doctor, "what is installed, protected, and not"),
 }
 

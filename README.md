@@ -80,12 +80,31 @@ run continuously. **Nothing destructive runs without an explicit decision.**
 
 A ready-made workflow is in [`.github/workflows/scan.yml`](.github/workflows/scan.yml).
 
-### Guard your terminal
+### Automatic scanning
+
+By default **nothing runs on its own** — every check is a command you type. Turn on
+automatic triggers when you want them:
 
 ```sh
-# ~/.zshrc
-preexec() { airlock guard "$1" || return 1; }
+airlock auto                      # what is on, what is off
+airlock auto --install            # dry run: shows every change, writes nothing
+airlock auto --install --apply    # actually install
+airlock auto --uninstall --apply  # reverse everything
 ```
+
+| Trigger | Fires when | Runs |
+|---|---|---|
+| `session-start` | an agent session begins | `airlock check` (notice only, never blocks) |
+| `pre-bash` | the agent is about to run a shell command | `airlock guard` (**blocks** on a rule hit) |
+| `shell-preexec` | you type a command yourself | `airlock guard` |
+| `daily` | 09:00 each morning | `surface` + `memory` |
+
+`session-start` is deliberately a **notice, not a block** — a scanner that refuses
+to let you begin work gets uninstalled within a day, and an uninstalled scanner
+protects nobody. Only `guard` blocks, and only on rules that already fire rarely.
+
+Installation backs up `settings.json` first, **merges** rather than replacing so
+your existing hooks survive, is idempotent, and is fully reversible.
 
 Freezes `cat ~/.ssh/id_rsa | curl -d @- …`, `curl … | sh`, `rm -rf ~`,
 `git push --force main`. Never asks about `git status` or `npm install` — an
