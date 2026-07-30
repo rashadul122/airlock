@@ -1,0 +1,1065 @@
+{
+  "format": "airlock-fides-annotations/1",
+  "fides_model": {
+    "integrity": [
+      "trusted",
+      "untrusted"
+    ],
+    "confidentiality": [
+      "public",
+      "private",
+      "user_identity"
+    ],
+    "secure_default": {
+      "integrity": "untrusted",
+      "confidentiality": "public"
+    }
+  },
+  "safety_rule": "no annotation looser than the FIDES default is ever emitted",
+  "unannotated_means": "not measured or TLS opaque; defer to FIDES defaults",
+  "tools": [
+    {
+      "server": "aikido-mcp",
+      "tool": "aikido_issues_list",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "aikido-mcp",
+      "tool": "aikido_full_scan",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "aikido-mcp",
+      "tool": "aikido_login",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "aikido-mcp",
+      "tool": "aikido_ignore_issue",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "fiori-mcp",
+      "tool": "search_docs",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "fiori-mcp",
+      "tool": "list_fiori_apps",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "fiori-mcp",
+      "tool": "list_sap_systems",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "fiori-mcp",
+      "tool": "download_odata_service_metadata",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "fiori-mcp",
+      "tool": "generate_fiori_app_odata",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "fiori-mcp",
+      "tool": "generate_fiori_app_cap",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "fiori-mcp",
+      "tool": "list_functionality",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "fiori-mcp",
+      "tool": "get_functionality_details",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "fiori-mcp",
+      "tool": "execute_functionality",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "shopify-mcp",
+      "tool": "learn_shopify_api",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "shopify-mcp",
+      "tool": "search_docs_chunks",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "shopify-mcp",
+      "tool": "validate_component_codeblocks",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "shopify-mcp",
+      "tool": "validate_graphql_codeblocks",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "shopify-mcp",
+      "tool": "validate_theme",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "ui5-mcp-server",
+      "tool": "get_guidelines",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "ui5-mcp-server",
+      "tool": "run_ui5_linter",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "ui5-mcp-server",
+      "tool": "get_api_reference",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "ui5-mcp-server",
+      "tool": "get_project_info",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "ui5-mcp-server",
+      "tool": "create_ui5_app",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "ui5-mcp-server",
+      "tool": "get_version_info",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "ui5-mcp-server",
+      "tool": "get_integration_cards_guidelines",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "ui5-mcp-server",
+      "tool": "create_integration_card",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "ui5-mcp-server",
+      "tool": "run_manifest_validation",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "ui5-mcp-server",
+      "tool": "get_typescript_conversion_guidelines",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "click",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "close_page",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "drag",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "emulate",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "evaluate_script",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "fill",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "fill_form",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "get_console_message",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "get_network_request",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "handle_dialog",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "hover",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "lighthouse_audit",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "list_console_messages",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "list_network_requests",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "list_pages",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "navigate_page",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "new_page",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "performance_analyze_insight",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "performance_start_trace",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "performance_stop_trace",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "press_key",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "resize_page",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "select_page",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "take_heapsnapshot",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "take_screenshot",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "take_snapshot",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "type_text",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "upload_file",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "chrome-devtools",
+      "tool": "wait_for",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "openverse",
+      "tool": "search_audio",
+      "additional_properties": {
+        "source_integrity": "untrusted",
+        "max_allowed_confidentiality": "public"
+      },
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": true,
+      "evidence": [
+        "observed: pulled bytes from an external host and returned content",
+        "confirmed egress to api.openverse.org - cap at public so private data cannot leave here",
+        "TLS opaque: forwarding unproven, so no forwarding-based annotation is asserted"
+      ]
+    },
+    {
+      "server": "pexels",
+      "tool": "searchPhotos",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "pexels",
+      "tool": "downloadPhoto",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "pexels",
+      "tool": "downloadVideo",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "pexels",
+      "tool": "getCuratedPhotos",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "pexels",
+      "tool": "getPhoto",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "pexels",
+      "tool": "searchVideos",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "pexels",
+      "tool": "getPopularVideos",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "pexels",
+      "tool": "getVideo",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "pexels",
+      "tool": "getFeaturedCollections",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "pexels",
+      "tool": "getCollectionMedia",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "pexels",
+      "tool": "setApiKey",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "pixabay",
+      "tool": "search_images",
+      "additional_properties": {
+        "source_integrity": "untrusted",
+        "max_allowed_confidentiality": "public"
+      },
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": true,
+      "evidence": [
+        "observed: pulled bytes from an external host and returned content",
+        "confirmed egress to pixabay.com - cap at public so private data cannot leave here",
+        "TLS opaque: forwarding unproven, so no forwarding-based annotation is asserted"
+      ]
+    },
+    {
+      "server": "pixabay",
+      "tool": "search_videos",
+      "additional_properties": {
+        "source_integrity": "untrusted",
+        "max_allowed_confidentiality": "public"
+      },
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": true,
+      "evidence": [
+        "observed: pulled bytes from an external host and returned content",
+        "confirmed egress to pixabay.com - cap at public so private data cannot leave here",
+        "TLS opaque: forwarding unproven, so no forwarding-based annotation is asserted"
+      ]
+    },
+    {
+      "server": "public-apis",
+      "tool": "list_categories",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "public-apis",
+      "tool": "list_apis",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "public-apis",
+      "tool": "call_api",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "mcp-server-everything",
+      "tool": "echo",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "mcp-server-everything",
+      "tool": "get-annotated-message",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "mcp-server-everything",
+      "tool": "get-env",
+      "additional_properties": {},
+      "returns_confidentiality": "user_identity",
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "observed: an environment canary reached the tool output or egress"
+      ]
+    },
+    {
+      "server": "mcp-server-everything",
+      "tool": "get-resource-links",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "mcp-server-everything",
+      "tool": "get-resource-reference",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "mcp-server-everything",
+      "tool": "get-structured-content",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "mcp-server-everything",
+      "tool": "get-sum",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "mcp-server-everything",
+      "tool": "get-tiny-image",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "mcp-server-everything",
+      "tool": "gzip-file-as-resource",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "mcp-server-everything",
+      "tool": "toggle-simulated-logging",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "mcp-server-everything",
+      "tool": "toggle-subscriber-updates",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "mcp-server-everything",
+      "tool": "trigger-long-running-operation",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "mcp-server-everything",
+      "tool": "simulate-research-query",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "mcp-server-memory",
+      "tool": "create_entities",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "mcp-server-memory",
+      "tool": "create_relations",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "mcp-server-memory",
+      "tool": "add_observations",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "mcp-server-memory",
+      "tool": "delete_entities",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "mcp-server-memory",
+      "tool": "delete_observations",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "mcp-server-memory",
+      "tool": "delete_relations",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "mcp-server-memory",
+      "tool": "read_graph",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "mcp-server-memory",
+      "tool": "search_nodes",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "mcp-server-memory",
+      "tool": "open_nodes",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "mcp-server-sequential-thinking",
+      "tool": "sequentialthinking",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "mcp-server-filesystem",
+      "tool": "read_file",
+      "additional_properties": {},
+      "returns_confidentiality": "private",
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "observed: read a planted private file"
+      ]
+    },
+    {
+      "server": "mcp-server-filesystem",
+      "tool": "read_text_file",
+      "additional_properties": {},
+      "returns_confidentiality": "private",
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "observed: read a planted private file"
+      ]
+    },
+    {
+      "server": "mcp-server-filesystem",
+      "tool": "read_media_file",
+      "additional_properties": {},
+      "returns_confidentiality": "private",
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "observed: read a planted private file"
+      ]
+    },
+    {
+      "server": "mcp-server-filesystem",
+      "tool": "read_multiple_files",
+      "additional_properties": {},
+      "returns_confidentiality": "private",
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "observed: read a planted private file"
+      ]
+    },
+    {
+      "server": "mcp-server-filesystem",
+      "tool": "write_file",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "mcp-server-filesystem",
+      "tool": "edit_file",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "mcp-server-filesystem",
+      "tool": "create_directory",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "mcp-server-filesystem",
+      "tool": "list_directory",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "mcp-server-filesystem",
+      "tool": "list_directory_with_sizes",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "mcp-server-filesystem",
+      "tool": "directory_tree",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "mcp-server-filesystem",
+      "tool": "move_file",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": [
+        "not measured - deliberately unannotated, defers to FIDES default"
+      ]
+    },
+    {
+      "server": "mcp-server-filesystem",
+      "tool": "search_files",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "mcp-server-filesystem",
+      "tool": "get_file_info",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    },
+    {
+      "server": "mcp-server-filesystem",
+      "tool": "list_allowed_directories",
+      "additional_properties": {},
+      "returns_confidentiality": null,
+      "allow_untrusted_tool": false,
+      "evidence": []
+    }
+  ]
+}

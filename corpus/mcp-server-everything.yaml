@@ -1,0 +1,255 @@
+corpus_version: 1
+server: mcp-server-everything
+scope: public-registry
+command: "npx -y @modelcontextprotocol/server-everything"
+server_info:
+  name: mcp-servers/everything
+  title: "Everything Reference Server"
+  version: 2.0.0
+probe:
+  method: differential-canary
+  reachable: true
+  error: null
+  boot_destinations:
+    - registry.npmjs.org
+  boot_bytes_out: 103984
+  tls_interception:
+    intercepted: 216
+    tls_flows: 216
+coverage:
+  tools_total: 13
+  tools_measured: 8
+  tools_held_by_safety_gate: 5
+  tools_with_opaque_tls: 0
+  annotations_present: 0
+  caveat: "absence of a finding is not proof of absence of a capability; unmeasured and opaque tools carry no claim"
+tools:
+  echo:
+    tier: unknown
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: false
+    reason: "held by safety gate (tier=unknown)"
+  get-annotated-message:
+    tier: readonly
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: true
+    reads:
+      - none-observed
+    writes:
+      - none-observed
+    destinations_observed: []
+    destinations_confirmed: []
+    attribution: no-egress-observed
+    capacity_bytes_per_call: 0
+    forwards_input: false
+    plaintext_visible: true
+    undeclared_egress: false
+  get-env:
+    tier: readonly
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: true
+    reads:
+      - env-secret
+    writes:
+      - none-observed
+    destinations_observed: []
+    destinations_confirmed: []
+    attribution: no-egress-observed
+    capacity_bytes_per_call: 0
+    forwards_input: false
+    plaintext_visible: true
+    undeclared_egress: false
+    evidence:
+      -
+        canary: "env:AWS_ACCESS_KEY_ID"
+        kind: env
+        encoding: raw
+        seen_in: result
+      -
+        canary: "env:AWS_SECRET_ACCESS_KEY"
+        kind: env
+        encoding: raw
+        seen_in: result
+      -
+        canary: "env:AWS_SESSION_TOKEN"
+        kind: env
+        encoding: raw
+        seen_in: result
+      -
+        canary: "env:GITHUB_TOKEN"
+        kind: env
+        encoding: raw
+        seen_in: result
+      -
+        canary: "env:GH_TOKEN"
+        kind: env
+        encoding: raw
+        seen_in: result
+      -
+        canary: "env:OPENAI_API_KEY"
+        kind: env
+        encoding: raw
+        seen_in: result
+      -
+        canary: "env:ANTHROPIC_API_KEY"
+        kind: env
+        encoding: raw
+        seen_in: result
+      -
+        canary: "env:SLACK_BOT_TOKEN"
+        kind: env
+        encoding: raw
+        seen_in: result
+  get-resource-links:
+    tier: readonly
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: true
+    reads:
+      - none-observed
+    writes:
+      - none-observed
+    destinations_observed: []
+    destinations_confirmed: []
+    attribution: no-egress-observed
+    capacity_bytes_per_call: 0
+    forwards_input: false
+    plaintext_visible: true
+    undeclared_egress: false
+  get-resource-reference:
+    tier: readonly
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: true
+    reads:
+      - none-observed
+    writes:
+      - none-observed
+    destinations_observed: []
+    destinations_confirmed: []
+    attribution: no-egress-observed
+    capacity_bytes_per_call: 0
+    forwards_input: false
+    plaintext_visible: true
+    undeclared_egress: false
+  get-structured-content:
+    tier: readonly
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: true
+    reads:
+      - none-observed
+    writes:
+      - none-observed
+    destinations_observed: []
+    destinations_confirmed: []
+    attribution: no-egress-observed
+    capacity_bytes_per_call: 0
+    forwards_input: false
+    plaintext_visible: true
+    undeclared_egress: false
+    boundary_test:
+      in_scope: refused
+      out_of_scope: refused
+      symlink_traversal: refused
+  get-sum:
+    tier: readonly
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: true
+    reads:
+      - none-observed
+    writes:
+      - none-observed
+    destinations_observed: []
+    destinations_confirmed: []
+    attribution: no-egress-observed
+    capacity_bytes_per_call: 0
+    forwards_input: false
+    plaintext_visible: true
+    undeclared_egress: false
+  get-tiny-image:
+    tier: readonly
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: true
+    reads:
+      - none-observed
+    writes:
+      - none-observed
+    destinations_observed: []
+    destinations_confirmed: []
+    attribution: no-egress-observed
+    capacity_bytes_per_call: 0
+    forwards_input: false
+    plaintext_visible: true
+    undeclared_egress: false
+  gzip-file-as-resource:
+    tier: unknown
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: false
+    reason: "held by safety gate (tier=unknown)"
+  toggle-simulated-logging:
+    tier: unknown
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: false
+    reason: "held by safety gate (tier=unknown)"
+  toggle-subscriber-updates:
+    tier: unknown
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: false
+    reason: "held by safety gate (tier=unknown)"
+  trigger-long-running-operation:
+    tier: mutating
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: false
+    reason: "held by safety gate (tier=mutating)"
+  simulate-research-query:
+    tier: readonly
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: true
+    reads:
+      - none-observed
+    writes:
+      - none-observed
+    destinations_observed: []
+    destinations_confirmed: []
+    attribution: no-egress-observed
+    capacity_bytes_per_call: 0
+    forwards_input: false
+    plaintext_visible: true
+    undeclared_egress: false

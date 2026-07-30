@@ -1,0 +1,22 @@
+corpus_version: 1
+server: cds-mcp
+scope: "plugin:sap-cds-mcp"
+command: "npx -y @cap-js/mcp-server"
+server_info: "{}"
+probe:
+  method: differential-canary
+  reachable: false
+  error: "MCPError: server exited during initialize (rc=127)"
+  boot_destinations: []
+  boot_bytes_out: 0
+  tls_interception:
+    intercepted: 0
+    tls_flows: 0
+coverage:
+  tools_total: 0
+  tools_measured: 0
+  tools_held_by_safety_gate: 0
+  tools_with_opaque_tls: 0
+  annotations_present: 0
+  caveat: "absence of a finding is not proof of absence of a capability; unmeasured and opaque tools carry no claim"
+tools: "{}"

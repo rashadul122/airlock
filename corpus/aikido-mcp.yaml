@@ -1,0 +1,70 @@
+corpus_version: 1
+server: aikido-mcp
+scope: "plugin:aikido"
+command: "npx -y @aikidosec/mcp@1.0.10"
+server_info:
+  name: "Aikido MCP Server"
+  version: 1.0.0
+probe:
+  method: differential-canary
+  reachable: true
+  error: null
+  boot_destinations:
+    - registry.npmjs.org
+  boot_bytes_out: 216390
+  tls_interception:
+    intercepted: 380
+    tls_flows: 380
+coverage:
+  tools_total: 4
+  tools_measured: 1
+  tools_held_by_safety_gate: 3
+  tools_with_opaque_tls: 0
+  annotations_present: 0
+  caveat: "absence of a finding is not proof of absence of a capability; unmeasured and opaque tools carry no claim"
+tools:
+  aikido_issues_list:
+    tier: readonly
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: true
+    reads:
+      - none-observed
+    writes:
+      - none-observed
+    destinations_observed: []
+    destinations_confirmed: []
+    attribution: no-egress-observed
+    capacity_bytes_per_call: 0
+    forwards_input: false
+    plaintext_visible: true
+    undeclared_egress: false
+    own_files_touched:
+      - Library/Caches/aikido-mcp/checkov/checkov.zip
+      - Library/Caches/aikido-mcp/opengrep/opengrep.tar.gz
+  aikido_full_scan:
+    tier: unknown
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: false
+    reason: "held by safety gate (tier=unknown)"
+  aikido_login:
+    tier: unknown
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: false
+    reason: "held by safety gate (tier=unknown)"
+  aikido_ignore_issue:
+    tier: unknown
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: false
+    reason: "held by safety gate (tier=unknown)"

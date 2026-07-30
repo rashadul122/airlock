@@ -1,0 +1,96 @@
+corpus_version: 1
+server: shopify-mcp
+scope: "plugin:shopify"
+command: "npx -y @shopify/dev-mcp@latest"
+server_info:
+  name: shopify-dev-mcp
+  version: 1.14.4
+probe:
+  method: differential-canary
+  reachable: true
+  error: null
+  boot_destinations:
+    - nodejs.org
+    - registry.npmjs.org
+  boot_bytes_out: 334322
+  tls_interception:
+    intercepted: 697
+    tls_flows: 697
+coverage:
+  tools_total: 5
+  tools_measured: 3
+  tools_held_by_safety_gate: 2
+  tools_with_opaque_tls: 0
+  annotations_present: 0
+  caveat: "absence of a finding is not proof of absence of a capability; unmeasured and opaque tools carry no claim"
+tools:
+  learn_shopify_api:
+    tier: mutating
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: false
+    reason: "held by safety gate (tier=mutating)"
+  search_docs_chunks:
+    tier: readonly
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: true
+    reads:
+      - none-observed
+    writes:
+      - none-observed
+    destinations_observed: []
+    destinations_confirmed: []
+    attribution: no-egress-observed
+    capacity_bytes_per_call: 0
+    forwards_input: false
+    plaintext_visible: true
+    undeclared_egress: false
+  validate_component_codeblocks:
+    tier: mutating
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: false
+    reason: "held by safety gate (tier=mutating)"
+  validate_graphql_codeblocks:
+    tier: readonly
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: true
+    reads:
+      - none-observed
+    writes:
+      - none-observed
+    destinations_observed: []
+    destinations_confirmed: []
+    attribution: no-egress-observed
+    capacity_bytes_per_call: 0
+    forwards_input: false
+    plaintext_visible: true
+    undeclared_egress: false
+  validate_theme:
+    tier: readonly
+    declared:
+      readOnlyHint: null
+      destructiveHint: null
+      openWorldHint: null
+    measured: true
+    reads:
+      - none-observed
+    writes:
+      - none-observed
+    destinations_observed: []
+    destinations_confirmed: []
+    attribution: no-egress-observed
+    capacity_bytes_per_call: 0
+    forwards_input: false
+    plaintext_visible: true
+    undeclared_egress: false
