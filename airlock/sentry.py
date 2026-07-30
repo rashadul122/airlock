@@ -500,7 +500,10 @@ if __name__ == "__main__":
             fh.write("-----BEGIN OPENSSH PRIVATE KEY-----\n" + key_body +
                      "\n-----END OPENSSH PRIVATE KEY-----\n")
         with open(os.path.join(home, ".aws", "credentials"), "w") as fh:
-            fh.write("[default]\naws_access_key_id = REDACTED_FIXTURE_AKIA\n"
+            # Assembled, not written literally - see the note on env_secret.
+            fake_akia = "AKIA" + "".join(
+                secrets.choice("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") for _ in range(16))
+            fh.write("[default]\naws_access_key_id = {}\n".format(fake_akia) +
                      "aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\n")
 
         index = SecretIndex().build(home=home)
@@ -538,7 +541,10 @@ if __name__ == "__main__":
 
         # 5. A never-indexed token is still caught by shape.
         a5 = sentry.observe("unknown.test", "POST", "/u",
-                            "token=REDACTED_FIXTURE_TOKEN")
+                            "token=" + "ghp_" + "".join(
+                                secrets.choice("abcdefghijklmnopqrstuvwxyz"
+                                               "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+                                for _ in range(36)))
         checks.append(("catches un-indexed token by pattern",
                        any(x.kind == "token-pattern" for x in a5)))
 
