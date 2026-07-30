@@ -48,6 +48,25 @@ silent.
 | 10 | `fides_export.py` — emit the corpus as FIDES annotations | done |
 | 11 | `supabase_sync.py` — publish the corpus to Postgres | done |
 | 12 | `sentry.py` — live egress monitor: which sensitive file just left | done |
+| 13 | `toolscan.py` — poisoned tool descriptions, rug-pull surface pinning | done |
+| 14 | `interdict.py` — freeze a dangerous action, explain the consequences | done |
+| 15 | `memory.py` — memory poisoning + integrity baseline (OWASP ASI06) | done |
+| — | `cli.py` — one entry point for all of it | done |
+
+## Quick start
+
+```bash
+python3 airlock/cli.py doctor    # what is protected, and what is not
+python3 airlock/cli.py check     # is my configuration safe?   (instant, read-only)
+python3 airlock/cli.py scan      # are my tool descriptions poisoned?
+python3 airlock/cli.py memory    # is my long-term memory intact?
+python3 airlock/cli.py watch     # alert me when a sensitive file leaves
+python3 airlock/cli.py guard "<cmd>"   # freeze dangerous commands
+```
+
+Ordered by cost. `check`, `scan`, `memory` and `doctor` are read-only and take
+seconds. `probe` launches third-party code in a sandbox. `watch` and `guard` run
+continuously.
 
 ### Sentry — watching your real files, not planted canaries
 
