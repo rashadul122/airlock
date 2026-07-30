@@ -126,7 +126,7 @@ class Baseline:
     """
 
     def __init__(self, path: Optional[str] = None) -> None:
-        self.path = path or os.path.expanduser("~/.airlock-baseline.json")
+        self.path = path or integrity.paths.state("baseline.json")
         self.started: float = 0.0
         self.count: int = 0
         self.tools: Dict[str, int] = {}

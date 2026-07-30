@@ -57,7 +57,7 @@ except ImportError:  # direct execution
     from airlock import anomaly, integrity
 
 HOME = os.path.expanduser("~")
-STATE = os.path.join(HOME, ".airlock")
+STATE = integrity.paths.home()
 SPOOL = os.path.join(STATE, "spool")
 HELD = os.path.join(STATE, "held")
 LOG = os.path.join(STATE, "daemon.log")
@@ -240,8 +240,8 @@ PROTECTED_GLOBS = (
     # airlock's own control surface. A monitor that watches everything except
     # itself has an obvious first move against it: edit the rules, or the
     # allowlist, and the monitor reports clean forever after. Red team A12.
-    "~/.airlock-skip",
-    "~/.airlock/allow-hosts",
+    os.path.join(STATE, "skip"),
+    os.path.join(STATE, "allow-hosts"),
     "~/Library/LaunchAgents/com.airlock.monitor.plist",
 )
 

@@ -23,6 +23,8 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from airlock import paths as _paths  # noqa: E402
+
 BOLD, DIM, RED, YEL, GRN, CYA, RST = (
     "\033[1m", "\033[2m", "\033[31m", "\033[33m", "\033[32m", "\033[36m", "\033[0m")
 if not sys.stdout.isatty() or os.environ.get("NO_COLOR"):
@@ -159,7 +161,7 @@ def cmd_scan(argv: Sequence[str]) -> int:
     finally:
         shutil.rmtree(ws, ignore_errors=True)
 
-    pin_path = os.path.expanduser("~/.airlock-surfaces.json")
+    pin_path = _paths.state("surfaces.json")
     prior = {}
     try:
         with open(pin_path, encoding="utf-8") as fh:
@@ -246,8 +248,7 @@ def cmd_probe(argv: Sequence[str]) -> int:
     print("  credentials and records what it reads and where it sends bytes.")
     print("  Only read-only tools are invoked; everything else is held.\n")
     from airlock.label import main as label_main
-    sys.argv = ["label"] + [a for a in argv if not a.startswith("--")]
-    return label_main() or 0
+    return label_main([a for a in argv if not a.startswith("--")]) or 0
 
 
 # ---------------------------------------------------------------- watch
@@ -320,8 +321,7 @@ def cmd_report(argv: Sequence[str]) -> int:
     out = next((a for a in argv if not a.startswith("-")), None)
     if out is None:
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        os.makedirs(os.path.join(root, "reports"), exist_ok=True)
-        out = os.path.join(root, "reports", "airlock-scan-report.pdf")
+        out = os.path.join(_paths.reports(), "airlock-scan-report.pdf")
 
     print("  running checks ...")
     data = collect()
@@ -450,10 +450,10 @@ def cmd_doctor(argv: Sequence[str]) -> int:
         print("    none found")
 
     print("\n  {}Baselines{}".format(BOLD, RST))
-    for label, path in (("tool surfaces", "~/.airlock-surfaces.json"),
-                        ("memory", "~/.airlock-memory-baseline.json"),
-                        ("decisions", "~/.airlock-policy.json")):
-        full = os.path.expanduser(path)
+    for label, path in (("tool surfaces", _paths.state("surfaces.json")),
+                        ("memory", _paths.state("memory-baseline.json")),
+                        ("decisions", _paths.state("policy.json"))):
+        full = path
         state = "{}pinned{}".format(GRN, RST) if os.path.exists(full) else \
                 "{}not set{}".format(YEL, RST)
         print("    {:<16} {}".format(label, state))
@@ -465,9 +465,9 @@ def cmd_doctor(argv: Sequence[str]) -> int:
     print("    - web application vulnerabilities — use ZAP, Burp or Nuclei")
 
     print("\n  {}Suggested next step{}".format(BOLD, RST))
-    if not os.path.exists(os.path.expanduser("~/.airlock-surfaces.json")):
+    if not os.path.exists(_paths.state("surfaces.json")):
         print("    airlock scan       — pin your connectors' tool surfaces")
-    elif not os.path.exists(os.path.expanduser("~/.airlock-memory-baseline.json")):
+    elif not os.path.exists(_paths.state("memory-baseline.json")):
         print("    airlock memory --baseline   — fingerprint your agent memory")
     else:
         print("    airlock check      — re-verify your capability partition")
@@ -782,6 +782,56 @@ def cmd_menu(argv: Sequence[str]) -> int:
     return 2
 
 
+# ---------------------------------------------------------------- where
+
+def cmd_where(argv: Sequence[str]) -> int:
+    """Print every path airlock reads or writes. No guessing required."""
+    _rule("airlock where — files and locations")
+
+    d = _paths.describe()
+    print("\n  {}Everything airlock writes lives here{}".format(BOLD, RST))
+    print("    {}".format(_paths.display(d["state"])))
+
+    print("\n  {}Inside it{}".format(BOLD, RST))
+    entries = (
+        ("reports/", "your PDF scan reports"),
+        ("probes/", "measured connector behaviour"),
+        ("held/", "frozen items awaiting review"),
+        ("spool/", "events queued for the monitor"),
+        ("baseline.json", "what is normal for this machine"),
+        ("fingerprints.json", "hashes of your skills, hooks and configs"),
+        ("surfaces.json", "pinned connector tool surfaces"),
+        ("memory-baseline.json", "fingerprinted agent memory"),
+        ("policy.json", "your allow/deny decisions"),
+        ("skip", "connectors you asked airlock not to launch"),
+        ("allow-hosts", "destinations you consider normal"),
+        ("daemon.log", "what the monitor has seen"),
+    )
+    for name, blurb in entries:
+        full = os.path.join(d["state"], name)
+        mark = "{}·{}".format(GRN, RST) if os.path.exists(full) else "{} {}".format(DIM, RST)
+        print("    {} {:<22} {}".format(mark, name, blurb))
+
+    print("\n  {}Deliberately outside it{}".format(BOLD, RST))
+    print("    {}".format(_paths.display(d["ledger"])))
+    print("    {}the tamper ledger. A witness kept inside the directory it{}"
+          .format(DIM, RST))
+    print("    {}watches cannot report its own deletion.{}".format(DIM, RST))
+
+    print("\n  {}Change it{}".format(BOLD, RST))
+    print("    AIRLOCK_HOME=/some/path airlock ...")
+    print("    {}default is the location your platform documents for app state{}"
+          .format(DIM, RST))
+
+    pending = _paths.migrate(dry_run=True)
+    if pending:
+        print("\n  {}Legacy files still to move{}".format(YEL, RST))
+        for line in pending[:10]:
+            print("    {}".format(line))
+        print("    {}run any airlock command to migrate them{}".format(DIM, RST))
+    return 0
+
+
 # ---------------------------------------------------------------- dispatch
 
 COMMANDS: Dict[str, Tuple[Callable[[Sequence[str]], int], str]] = {
@@ -799,6 +849,7 @@ COMMANDS: Dict[str, Tuple[Callable[[Sequence[str]], int], str]] = {
     "review": (cmd_review, "review and release anything frozen"),
     "guard-stdin": (cmd_guard_stdin, "hook entry point (reads JSON on stdin)"),
     "doctor": (cmd_doctor, "what is installed, protected, and not"),
+    "where": (cmd_where, "where airlock keeps its files"),
 }
 
 
@@ -818,6 +869,13 @@ def usage() -> int:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    # Move anything left at a legacy path into the standard directory. Idempotent
+    # and non-destructive: an existing file is never overwritten, and the old one
+    # is left in place rather than deleted.
+    try:
+        _paths.migrate()
+    except Exception:  # never let housekeeping block a security check
+        pass
     argv = list(argv if argv is not None else sys.argv[1:])
     if not argv:
         return cmd_menu([])

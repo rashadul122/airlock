@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import time
 from dataclasses import dataclass, field, asdict
 from typing import Any, Dict, List, Optional, Sequence
@@ -490,15 +491,25 @@ def probe_server(spec: ServerSpec, workspace: str,
     return label
 
 
-if __name__ == "__main__":
-    import sys
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    """Probe every launchable connector and write the measured labels.
 
-    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    This is what `airlock probe` calls. It used to live in an `if __name__`
+    block, so `from airlock.label import main` raised ImportError and the probe
+    command crashed for anyone who reached it through the CLI or the menu.
+    """
     from airlock.discover import discover
+    from airlock import paths
 
-    only = set(a for a in sys.argv[1:] if not a.startswith("-"))
+    argv = list(argv if argv is not None else sys.argv[1:])
+    only = set(a for a in argv if not a.startswith("-"))
     specs = [s for s in discover() if s.launchable and (not only or s.name in only)]
-    root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "probes")
+    if not specs:
+        print("  no launchable connectors found"
+              + (" matching {}".format(", ".join(sorted(only))) if only else ""))
+        return 0
+
+    root = paths.probes()
     ws = os.path.join(root, "probe-workspace")
     os.makedirs(ws, exist_ok=True)
 
@@ -521,4 +532,10 @@ if __name__ == "__main__":
     out = os.path.join(root, "labels.json")
     with open(out, "w", encoding="utf-8") as fh:
         json.dump(labels, fh, indent=2)
-    print("\nwrote {}".format(out))
+    print("\nwrote {}".format(paths.display(out)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    sys.exit(main())

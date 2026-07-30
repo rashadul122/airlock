@@ -21,7 +21,7 @@ jobs:
         run: |
           set -e
           for m in canary certs mcpclient safety argen brain sentry toolscan \
-                   interdict memory surface autoscan anomaly daemon integrity; do
+                   interdict memory surface autoscan anomaly daemon integrity paths; do
             echo "== $m"; PYTHONPATH=. python3 airlock/$m.py
           done
           for m in report trifecta fides_export supabase_sync; do
@@ -35,7 +35,7 @@ jobs:
       - name: self-tests without PYTHONPATH
         run: |
           set -e
-          for m in brain memory surface anomaly daemon integrity; do
+          for m in brain memory surface anomaly daemon integrity paths; do
             echo "== $m (bare)"; python3 airlock/$m.py
           done
 
@@ -45,6 +45,7 @@ jobs:
           PYTHONPATH=. python3 airlock/cli.py doctor
           PYTHONPATH=. python3 airlock/cli.py daemon
           PYTHONPATH=. python3 airlock/cli.py review
+          PYTHONPATH=. python3 airlock/cli.py where
 
       - name: sample report is reproducible
         run: PYTHONPATH=. python3 examples/sample_report.py || true

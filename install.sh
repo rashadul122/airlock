@@ -4,7 +4,11 @@
 set -e
 
 REPO="${AIRLOCK_REPO:-https://github.com/rashadul122/airlock}"
-DEST="${AIRLOCK_HOME:-$HOME/.airlock-src}"
+# Source lives beside the state, in the location the platform documents for
+# application data - not in a hidden dotfile directory nobody chose.
+if [ -n "$AIRLOCK_SRC" ]; then DEST="$AIRLOCK_SRC"
+elif [ "$(uname -s)" = "Darwin" ]; then DEST="$HOME/Library/Application Support/airlock/src"
+else DEST="${XDG_STATE_HOME:-$HOME/.local/state}/airlock/src"; fi
 BIN="${AIRLOCK_BIN:-$HOME/.local/bin}"
 
 command -v python3 >/dev/null 2>&1 || { echo "airlock needs python3"; exit 1; }
@@ -31,7 +35,10 @@ case ":$PATH:" in
 esac
 
 echo
+echo "installed to $DEST"
+echo
 echo "installed. start with:"
 echo "   airlock init       assess everything, write the report, offer protection"
+echo "   airlock where      where airlock keeps its files"
 echo
 echo "after that, just run 'airlock' for the menu."

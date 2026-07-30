@@ -182,6 +182,7 @@ airlock review          # what got frozen, why, and what happens if you allow it
 airlock watch           # alert me when a sensitive file leaves  (live)
 airlock guard '<cmd>'   # decide whether one command should run
 airlock auto            # automatic triggers on/off
+airlock where           # where airlock keeps its files
 ```
 
 Ordered by cost. `doctor`, `check`, `surface`, `scan`, `memory` are read-only and
@@ -190,6 +191,30 @@ and `daemon` run continuously. **Nothing destructive runs without an explicit
 decision.**
 
 </details>
+
+### Where it keeps things
+
+```bash
+airlock where
+```
+
+Everything airlock writes goes to one directory, in the location your platform
+documents for application state:
+
+| | |
+|---|---|
+| macOS | `~/Library/Application Support/airlock/` |
+| Linux | `$XDG_STATE_HOME/airlock/` (default `~/.local/state/airlock/`) |
+| override | `AIRLOCK_HOME=/some/path` |
+
+Your PDF reports land in `reports/` inside it, and `airlock report` always prints
+the full path. Earlier versions scattered eight dotfiles across `$HOME` and wrote
+reports into the install directory; those are migrated automatically on first
+run, and the old files are renamed rather than deleted.
+
+One thing sits deliberately *outside* that directory — the tamper ledger. A
+witness kept inside the directory it watches cannot report its own deletion, and
+deleting state to clear a freeze is [attack A2](#we-attacked-it-ourselves).
 
 ---
 
@@ -443,7 +468,7 @@ are no dependencies:
 
 ```bash
 for m in canary certs mcpclient safety argen brain sentry toolscan interdict \
-         memory surface autoscan anomaly daemon integrity; do python3 airlock/$m.py; done
+         memory surface autoscan anomaly daemon integrity paths; do python3 airlock/$m.py; done
 for m in report trifecta fides_export supabase_sync; do
   python3 airlock/$m.py --self-test; done
 ```
@@ -454,7 +479,7 @@ for m in report trifecta fides_export supabase_sync; do
 python3 examples/redteam.py     # twelve attacks against the real code
 ```
 
-**19 modules · 300+ checks · 12 red-team attacks · CI on Linux and macOS,
+**20 modules · 320+ checks · 12 red-team attacks · CI on Linux and macOS,
 Python 3.9 / 3.11 / 3.13.**
 
 `corpus/` holds measured behaviour for a set of **publicly installable** MCP

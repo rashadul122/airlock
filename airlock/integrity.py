@@ -46,10 +46,19 @@ import secrets
 import time
 from typing import Any, Dict, Optional, Tuple
 
-STATE_DIR = os.path.expanduser("~/.airlock")
+try:
+    from airlock import paths
+except ImportError:  # executed as a script
+    import sys as _sys
+    _sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from airlock import paths
+
+STATE_DIR = paths.home()
 KEY_PATH = os.path.join(STATE_DIR, ".install-key")
-# Deliberately NOT inside STATE_DIR: `rm -rf ~/.airlock` must leave evidence.
-LEDGER_PATH = os.path.expanduser("~/.airlock-ledger.json")
+# Deliberately NOT inside STATE_DIR: deleting the state directory must leave
+# evidence behind, and a witness stored inside the thing it witnesses cannot
+# report its own destruction.
+LEDGER_PATH = paths.ledger()
 
 OK, MISSING, TAMPERED, UNSIGNED, ROLLED_BACK, DELETED = (
     "ok", "missing", "tampered", "unsigned", "rolled-back", "deleted")
@@ -66,16 +75,35 @@ def _ensure_dir(path: str) -> None:
         pass
 
 
+LEGACY_KEY = os.path.expanduser("~/.airlock/.install-key")
+
+
 def install_key() -> bytes:
-    """Per-install secret. Created once, readable only by the owner."""
+    """Per-install secret. Created once, readable only by the owner.
+
+    A legacy key is ADOPTED rather than replaced. Generating a fresh key while
+    signed state written under the old one still exists would make every one of
+    those files fail verification at once - an upgrade that greets the user with
+    a screen of "your state was tampered with" teaches them to ignore the one
+    signal that must never be ignored. Checking here rather than relying on
+    migration order makes that impossible regardless of what runs first.
+    """
     _ensure_dir(STATE_DIR)
-    try:
-        with open(KEY_PATH, "rb") as fh:
-            key = fh.read().strip()
-            if len(key) >= 32:
-                return key
-    except OSError:
-        pass
+    for candidate in (KEY_PATH, LEGACY_KEY):
+        try:
+            with open(candidate, "rb") as fh:
+                key = fh.read().strip()
+        except OSError:
+            continue
+        if len(key) >= 32:
+            if candidate != KEY_PATH:
+                try:
+                    fd = os.open(KEY_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                    with os.fdopen(fd, "wb") as fh:
+                        fh.write(key)
+                except OSError:
+                    pass
+            return key
     key = secrets.token_hex(32).encode()
     try:
         fd = os.open(KEY_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

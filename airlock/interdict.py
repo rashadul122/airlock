@@ -38,6 +38,13 @@ import binascii
 import re
 import shlex
 import time
+
+try:
+    from airlock import paths as _paths
+except ImportError:  # executed as a script
+    import sys as _sys
+    _sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from airlock import paths as _paths
 from dataclasses import dataclass, field, asdict
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -365,8 +372,8 @@ class Interdictor:
                  policy_path: Optional[str] = None,
                  audit_path: Optional[str] = None) -> None:
         self.decide = decide or _tty_prompt
-        self.policy_path = policy_path or os.path.expanduser("~/.airlock-policy.json")
-        self.audit_path = audit_path or os.path.expanduser("~/.airlock-decisions.log")
+        self.policy_path = policy_path or _paths.state("policy.json")
+        self.audit_path = audit_path or _paths.state("decisions.log")
         self.always_allow: set = set()
         self.history: List[Decision] = []
         self._load()
