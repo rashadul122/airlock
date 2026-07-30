@@ -51,10 +51,10 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 try:
-    from . import anomaly
+    from . import anomaly, integrity
 except ImportError:  # direct execution
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from airlock import anomaly
+    from airlock import anomaly, integrity
 
 HOME = os.path.expanduser("~")
 STATE = os.path.join(HOME, ".airlock")
@@ -126,12 +126,12 @@ class Hold:
 
     def write(self) -> None:
         _ensure_state()
-        with open(self.path(), "w", encoding="utf-8") as fh:
-            json.dump({"ident": self.ident, "rule": self.rule, "title": self.title,
-                       "why": self.why, "consequence": self.consequence,
-                       "evidence": self.evidence, "at": self.at,
-                       "released": self.released}, fh, indent=2)
-        os.chmod(self.path(), 0o600)
+        # Signed, so `"released": true` cannot simply be typed into the file.
+        # Red team A1. Releasing goes through release(), which re-signs.
+        integrity.write_signed(self.path(), "hold:" + self.ident, {
+            "ident": self.ident, "rule": self.rule, "title": self.title,
+            "why": self.why, "consequence": self.consequence,
+            "evidence": self.evidence, "at": self.at, "released": self.released})
 
     def render(self) -> str:
         when = time.strftime("%Y-%m-%d %H:%M", time.localtime(self.at))
@@ -149,18 +149,47 @@ def holds(active_only: bool = True) -> List[Hold]:
     _ensure_state()
     out: List[Hold] = []
     for p in sorted(glob.glob(os.path.join(HELD, "*.json"))):
-        try:
-            with open(p, encoding="utf-8") as fh:
-                d = json.load(fh)
-            h = Hold(ident=d["ident"], rule=d.get("rule", ""), title=d.get("title", ""),
-                     why=d.get("why", ""), consequence=d.get("consequence", ""),
-                     evidence=d.get("evidence", []), at=d.get("at", 0.0),
-                     released=d.get("released", False))
-        except (OSError, ValueError, KeyError):
+        ident = os.path.basename(p)[:-5]
+        d, status = integrity.read_signed(p, "hold:" + ident)
+        if status != integrity.OK or not isinstance(d, dict):
+            # An unverifiable hold is treated as STILL HELD, never as released.
+            # Failing open here would make "corrupt the file" a way to clear a
+            # freeze, which is the same bug as editing `released` by hand.
+            out.append(Hold(ident=ident, rule="state-tamper",
+                            title="A frozen item's record could not be verified",
+                            why=integrity.explain(status, "hold " + ident),
+                            consequence="Treated as still frozen. Guarded "
+                                        "commands stay blocked until reviewed.",
+                            evidence=[p]))
             continue
+        # An ident is a filename component; never trust one from file contents.
+        h = Hold(ident=ident, rule=d.get("rule", ""), title=d.get("title", ""),
+                 why=d.get("why", ""), consequence=d.get("consequence", ""),
+                 evidence=d.get("evidence", []), at=d.get("at", 0.0),
+                 released=bool(d.get("released", False)))
         if h.released and active_only:
             continue
         out.append(h)
+
+    # Deleting the files is the obvious way to clear a freeze, so the ledger -
+    # which lives OUTSIDE the state directory - is consulted for holds that once
+    # existed and no longer do. `rm -rf ~/.airlock` therefore does not clear a
+    # freeze, it converts it into a louder one. Red team A2.
+    on_disk = {os.path.basename(p)[:-5]
+               for p in glob.glob(os.path.join(HELD, "*.json"))}
+    released_names = set(integrity.known("released:"))
+    for name in integrity.known("hold:"):
+        ident = name[5:]
+        if ident in on_disk or ('released:' + ident) in released_names:
+            continue
+        out.append(Hold(
+            ident=ident, rule="state-tamper",
+            title="A frozen item's record was deleted",
+            why="Hold {} was recorded and its file is now gone. Deleting state "
+                "is the cheapest way to clear a freeze.".format(ident),
+            consequence="Treated as still frozen. Guarded commands stay blocked "
+                        "until this is reviewed.",
+            evidence=["ledger has hold:{}, no file on disk".format(ident)]))
     return out
 
 
@@ -180,6 +209,11 @@ def release(ident: str) -> bool:
         if h.ident == ident:
             h.released = True
             h.write()
+            # Recorded in the ledger too, so a hold released on purpose does not
+            # reappear if its file is later removed or the directory is cleaned.
+            integrity.write_signed(
+                os.path.join(STATE, "released-{}.json".format(ident)),
+                "released:" + ident, {"ident": ident, "at": time.time()})
             log("RELEASE {}".format(ident))
             return True
     return False
@@ -203,6 +237,12 @@ PROTECTED_GLOBS = (
     "~/.mcp.json",
     "~/.claude/plugins/*/.mcp.json",
     "~/Library/Application Support/Claude/claude_desktop_config.json",
+    # airlock's own control surface. A monitor that watches everything except
+    # itself has an obvious first move against it: edit the rules, or the
+    # allowlist, and the monitor reports clean forever after. Red team A12.
+    "~/.airlock-skip",
+    "~/.airlock/allow-hosts",
+    "~/Library/LaunchAgents/com.airlock.monitor.plist",
 )
 
 
@@ -293,26 +333,35 @@ class ConfigSensor:
     name = "config"
 
     def __init__(self, globs: Sequence[str] = PROTECTED_GLOBS,
-                 store: str = FINGERPRINTS) -> None:
+                 store: str = FINGERPRINTS, ledger_name: str = "fingerprints") -> None:
         self.globs = globs
         self.store = store
+        self._ledger_name = ledger_name
+        self.integrity_status = integrity.OK
         self.prints: Dict[str, str] = self._load()
 
     def _load(self) -> Dict[str, str]:
-        try:
-            with open(self.store, encoding="utf-8") as fh:
-                return json.load(fh)
-        except (OSError, ValueError):
-            return {}
+        data, status = integrity.read_signed(self.store, self._ledger_name)
+        self.integrity_status = status
+        if status == integrity.OK and isinstance(data, dict):
+            return data
+        if status == integrity.UNSIGNED:      # migrate a pre-signing store once
+            try:
+                with open(self.store, encoding="utf-8") as fh:
+                    legacy = json.load(fh)
+                if isinstance(legacy, dict):
+                    return legacy
+            except (OSError, ValueError):
+                pass
+        # TAMPERED / ROLLED_BACK / DELETED: the contents are not trustworthy, so
+        # they are discarded rather than used. Starting from empty means the next
+        # poll re-establishes rather than reporting every file as changed - the
+        # tamper itself is what gets reported, by the daemon.
+        return {}
 
     def _save(self) -> None:
         _ensure_state()
-        try:
-            with open(self.store, "w", encoding="utf-8") as fh:
-                json.dump(self.prints, fh, indent=2)
-            os.chmod(self.store, 0o600)
-        except OSError:
-            pass
+        integrity.write_signed(self.store, self._ledger_name, self.prints)
 
     def files(self) -> List[str]:
         out: List[str] = []
@@ -323,6 +372,11 @@ class ConfigSensor:
     def poll(self) -> List[anomaly.Observation]:
         seen: Dict[str, str] = {}
         events: List[anomaly.Observation] = []
+        if self.integrity_status in integrity.SUSPECT:
+            events.append(anomaly.Observation(
+                kind="state-tamper", actor="airlock", target=self.store,
+                meta={"status": self.integrity_status, "name": self._ledger_name}))
+            self.integrity_status = integrity.OK   # report once, then re-establish
         first_run = not self.prints
         for path in self.files():
             digest = _semantic_digest(path)
@@ -351,22 +405,51 @@ class ConfigSensor:
         return events
 
 
+ALLOW_HOSTS_PATH = os.path.join(STATE, "allow-hosts")
+SPOOL_BATCH = 500
+SPOOL_FLOOD = 1000
+
+
+def _load_allow_hosts() -> List[str]:
+    """Egress allowlist, from local config only - never from an event."""
+    try:
+        with open(ALLOW_HOSTS_PATH, encoding="utf-8") as fh:
+            return [ln.strip() for ln in fh
+                    if ln.strip() and not ln.startswith("#")]
+    except OSError:
+        return []
+
+
 class SpoolSensor:
     """Drains observations written by hooks. The hook is in the path; we are not.
 
     Each spool file is deleted once read, so an event is processed exactly once
     and the spool cannot grow without bound.
+
+    A backlog above SPOOL_FLOOD is itself reported. Burying a real event under
+    thousands of synthetic ones is the cheapest attack on any alerting system,
+    and a monitor that silently works through a flood has been defeated without
+    anyone noticing. Red team A7.
     """
 
     name = "spool"
 
     def __init__(self, path: str = SPOOL) -> None:
         self.path = path
+        self.flooded = False
 
     def poll(self) -> List[anomaly.Observation]:
         _ensure_state()
         out: List[anomaly.Observation] = []
-        for p in sorted(glob.glob(os.path.join(self.path, "*.json")))[:500]:
+        queued = glob.glob(os.path.join(self.path, "*.json"))
+        if len(queued) >= SPOOL_FLOOD and not self.flooded:
+            self.flooded = True
+            out.append(anomaly.Observation(
+                kind="spool-flood", actor="spool", target=str(len(queued)),
+                meta={"queued": len(queued)}))
+        elif len(queued) < SPOOL_FLOOD // 2:
+            self.flooded = False
+        for p in sorted(queued)[:SPOOL_BATCH]:
             try:
                 with open(p, encoding="utf-8") as fh:
                     d = json.load(fh)
@@ -454,7 +537,9 @@ class Daemon:
         self.notifier = notifier
         self.quiet = quiet
         self.window: List[anomaly.Anomaly] = []
-        self.stats = {"observations": 0, "notices": 0, "alerts": 0, "freezes": 0}
+        self.stats = {"observations": 0, "notices": 0, "alerts": 0,
+                      "freezes": 0, "dropped": 0}
+        self.allow_hosts = _load_allow_hosts()
 
     def tick(self) -> List[anomaly.Anomaly]:
         """One pass. Returns everything that fired, for tests and for the log."""
@@ -471,10 +556,40 @@ class Daemon:
             if obs.kind == "file-change" and obs.meta.get("protected"):
                 self.scanner.mark_dirty()
 
+            # POLICY NEVER COMES FROM THE EVENT.
+            #
+            # `allow_hosts` used to be read from obs.meta, which is written by
+            # whatever dropped the file into the spool - i.e. attacker-reachable.
+            # A forged entry could therefore carry its own allowlist and
+            # whitelist the exfil destination it was reporting. Red team A8.
+            # `secret_labels` is evidence produced by our own matcher and stays;
+            # `allow_hosts` is policy and now comes only from local config.
             found = anomaly.score(
                 obs, self.baseline,
                 secret_labels=obs.meta.get("secret_labels", []) or [],
-                allow_hosts=obs.meta.get("allow_hosts", []) or [])
+                allow_hosts=self.allow_hosts)
+            if obs.kind == "state-tamper":
+                found.append(anomaly.Anomaly(
+                    rule="state-tamper", response=anomaly.ALERT,
+                    basis="deterministic",
+                    title="airlock's own state was modified from outside",
+                    why=integrity.explain(obs.meta.get("status", ""),
+                                          obs.meta.get("name", "state")),
+                    consequence="Interfering with the monitor is a documented "
+                                "precursor to the activity it would have caught. "
+                                "The affected state was discarded and rebuilt.",
+                    evidence=[obs.target]))
+            if obs.kind == "spool-flood":
+                found.append(anomaly.Anomaly(
+                    rule="spool-flood", response=anomaly.ALERT,
+                    basis="deterministic",
+                    title="{} events queued at once".format(obs.target),
+                    why="The event queue is far above normal depth.",
+                    consequence="Burying one real event under thousands of "
+                                "synthetic ones is the cheapest way to defeat "
+                                "alerting. Events are still processed, oldest "
+                                "first, but the backlog itself is the finding.",
+                    evidence=["{} queued".format(obs.target)]))
             if obs.kind == "surface-finding":
                 found.append(anomaly.Anomaly(
                     rule="poisoned-surface", response=anomaly.ALERT,
@@ -539,6 +654,13 @@ if __name__ == "__main__":
     HELD = os.path.join(STATE, "held")
     SPOOL = os.path.join(STATE, "spool")
     LOG = os.path.join(STATE, "daemon.log")
+    # The integrity ledger MUST be redirected too. Without this the self-test
+    # reads - and writes - the real ~/.airlock-ledger.json, so it both pollutes
+    # the user's state and fails against whatever that ledger already contains.
+    real_ints = (integrity.STATE_DIR, integrity.KEY_PATH, integrity.LEDGER_PATH)
+    integrity.STATE_DIR = os.path.join(tmp, "istate")
+    integrity.KEY_PATH = os.path.join(integrity.STATE_DIR, ".install-key")
+    integrity.LEDGER_PATH = os.path.join(tmp, "ledger.json")
     _ensure_state()
 
     try:
@@ -701,9 +823,63 @@ if __name__ == "__main__":
         checks.append(("notify does not raise on odd input",
                        notify('a"b\\c', "x" * 500) in (True, False)))
 
+        # ---- red-team regressions (examples/redteam.py) ----
+        shutil.rmtree(HELD, ignore_errors=True); _ensure_state()
+        rt = anomaly.Anomaly(rule="secret-in-egress", response=anomaly.FREEZE,
+                             basis="deterministic", title="k", why="w",
+                             consequence="c")
+        held_one = freeze(rt)
+
+        # A1: editing `released` by hand must not clear a freeze.
+        env = json.load(open(held_one.path()))
+        env["data"]["released"] = True
+        json.dump(env, open(held_one.path(), "w"))
+        checks.append(("A1 editing a hold's JSON does not release it", is_held()))
+        checks.append(("A1  and the tamper is surfaced as a finding",
+                       any(h.rule == "state-tamper" for h in holds())))
+
+        # A2: deleting the files must not clear a freeze either.
+        shutil.rmtree(HELD, ignore_errors=True); _ensure_state()
+        checks.append(("A2 deleting held/ does not release a freeze", is_held()))
+
+        # A2b: a hold released on purpose stays released.
+        shutil.rmtree(HELD, ignore_errors=True); _ensure_state()
+        h2 = freeze(anomaly.Anomaly(rule="r", response=anomaly.FREEZE,
+                                    basis="deterministic", title="t", why="w",
+                                    consequence="c"))
+        release(h2.ident)
+        shutil.rmtree(HELD, ignore_errors=True); _ensure_state()
+        remaining = [h for h in holds() if h.ident == h2.ident]
+        checks.append(("A2 a properly released hold does not resurrect",
+                       not remaining))
+
+        # A8: policy must never come from the event.
+        d8 = Daemon(sensors=[], baseline=anomaly.Baseline(
+            path=os.path.join(tmp, "b8.json")), notifier=lambda t, m, u: True)
+        d8.allow_hosts = []
+        d8.sensors = [SpoolSensor(path=SPOOL)]
+        emit("egress", actor="x", target="evil.tld", bytes_out=900,
+             meta={"secret_labels": ["~/.ssh/id_rsa"], "allow_hosts": ["evil.tld"]})
+        checks.append(("A8 a forged allow_hosts cannot suppress a freeze",
+                       any(f.response == anomaly.FREEZE for f in d8.tick())))
+
+        # A7: a flood is reported rather than silently absorbed.
+        shutil.rmtree(SPOOL, ignore_errors=True); _ensure_state()
+        for i in range(SPOOL_FLOOD + 5):
+            emit("tool-call", actor="noise", target="t{}".format(i))
+        checks.append(("A7 a spool flood is itself a finding",
+                       any(o.kind == "spool-flood"
+                           for o in SpoolSensor(path=SPOOL).poll())))
+        shutil.rmtree(SPOOL, ignore_errors=True); _ensure_state()
+
+        # A12: airlock watches its own control surface.
+        checks.append(("A12 airlock's own config is in the watch list",
+                       any("airlock" in g for g in PROTECTED_GLOBS)))
+
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
         STATE, HELD, SPOOL = real_state, real_held, real_spool
+        integrity.STATE_DIR, integrity.KEY_PATH, integrity.LEDGER_PATH = real_ints
 
     print("daemon self-test")
     for label, ok in checks:

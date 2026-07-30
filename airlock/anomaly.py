@@ -58,7 +58,14 @@ from __future__ import annotations
 import json
 import math
 import os
+import sys
 import time
+
+try:
+    from airlock import integrity
+except ImportError:  # executed as a script: put the repo root on the path
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from airlock import integrity
 from dataclasses import dataclass, field, asdict
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
@@ -128,6 +135,7 @@ class Baseline:
         self.egress_calls: int = 0
         self.egress_bytes: int = 0
         self.last_seen: Dict[str, float] = {}   # key -> last observation time
+        self.integrity_status: str = "ok"
 
     # ---- lifecycle ----
 
@@ -170,27 +178,30 @@ class Baseline:
     # ---- persistence ----
 
     def save(self) -> None:
-        try:
-            with open(self.path, "w", encoding="utf-8") as fh:
-                json.dump({
-                    "started": self.started, "count": self.count,
-                    "tools": self.tools, "hosts": self.hosts,
-                    "commands": self.commands,
-                    "egress_calls": self.egress_calls,
-                    "egress_bytes": self.egress_bytes,
-                    "last_seen": self.last_seen,
-                }, fh, indent=2)
-            os.chmod(self.path, 0o600)
-        except OSError:
-            pass
+        integrity.write_signed(self.path, "baseline", {
+            "started": self.started, "count": self.count,
+            "tools": self.tools, "hosts": self.hosts,
+            "commands": self.commands,
+            "egress_calls": self.egress_calls,
+            "egress_bytes": self.egress_bytes,
+            "last_seen": self.last_seen,
+        })
 
     @classmethod
     def load(cls, path: Optional[str] = None) -> "Baseline":
+        """Load, and refuse to trust a baseline that was edited from outside.
+
+        The baseline is the most valuable thing here to an attacker: append your
+        exfil host to `hosts` and `novel-destination` never fires for you again.
+        It is signed for that reason, and a failed check discards the contents
+        rather than using them. `integrity_status` carries the verdict so the
+        daemon can report it - a silent reset would hand the attacker the same
+        win, just more slowly. Red team A4.
+        """
         b = cls(path)
-        try:
-            with open(b.path, encoding="utf-8") as fh:
-                d = json.load(fh)
-        except (OSError, ValueError):
+        d, status = integrity.read_signed(b.path, "baseline")
+        b.integrity_status = status
+        if status != integrity.OK or not isinstance(d, dict):
             return b
         b.started = d.get("started", 0.0)
         b.count = d.get("count", 0)

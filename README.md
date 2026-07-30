@@ -324,6 +324,64 @@ Yours stays on your disk.
 
 ---
 
+## We attacked it ourselves
+
+A security tool nobody has attacked is a security tool with unknown properties.
+[`examples/redteam.py`](examples/redteam.py) runs twelve attacks against the real
+code and prints what happened:
+
+```bash
+python3 examples/redteam.py
+```
+
+**Nine of the twelve worked on the first run.** Every fix in the codebase cites
+the attack number that motivated it, and the script is now the regression suite —
+if a change reopens one, it shows up.
+
+| Attack | Was | Now |
+|---|---|---|
+| Edit a hold's JSON to set `released: true` | freeze cleared silently | signed; tamper reported |
+| `rm -rf` the held directory | freeze erased | ledger lives outside it; still held |
+| Forge `fingerprints.json` to hide a poisoned skill | invisible | signed; discarded and reported |
+| Forge `allow_hosts` in an event to whitelist your own exfil | worked | policy no longer comes from events |
+| Flood the queue with 2000 events to bury a real one | absorbed silently | the flood is itself a finding |
+| Homoglyph / base64 disguise in a skill | missed | de-obfuscated and re-scanned |
+| `base64 -d \| sh`, `K=~/.ssh/id_rsa; curl -d @$K` | missed | decoded and expanded before matching |
+| Tamper with airlock's own config | unwatched | in the watch list |
+
+**The threat model, stated plainly.** Prompt injection lands inside an agent
+running as *you*, so the attacker holds exactly your privileges — the same ones
+airlock has. Its state is in your home directory and is writable by that user. So
+the question is never "can they modify it". They can. The question is whether
+anything notices, and the industry reached the same conclusion about endpoint
+agents: tamper protection a local administrator can override has limited value
+against an attacker who already has that access. What it buys is that
+interference becomes *loud*, and treating tamper attempts as alerts in their own
+right is among the highest-leverage detections available.
+
+**The one attack that still partly works, and why we left it that way.** Editing
+the behavioural baseline fails its signature check, so the contents are
+discarded — an attacker cannot add their own host to your trusted list. But
+discarding resets the baseline to cold, and behavioural rules are silent while it
+rebuilds. That buys an attacker a quiet window. Trusting an edited baseline would
+be worse, so the trade is deliberate; the tamper is always reported, and every
+deterministic rule keeps firing throughout. Verified: a fully poisoned baseline
+does **not** suppress a `FREEZE` on a credential in an outbound body.
+
+### Why "100% secure" is not a claim this makes
+
+Perfect detection is not achievable, and that is a proof, not an opinion: Cohen
+showed in 1987 that detecting all malicious behaviour is undecidable. Any tool
+promising total prevention is either misunderstanding that or hoping you do.
+
+What this does instead is remove capability rather than try to out-detect an
+attacker. If a session cannot both reach your private data *and* send outward,
+exfiltration through it is not "detected", it is **impossible** — no classifier
+involved, nothing to evade. That is the part that actually holds. Everything
+else here is detection, and detection is stated with its limits attached.
+
+---
+
 ## What this does **not** do
 
 - **See inside a model provider's cloud.** It catches the moment data crosses off
@@ -385,12 +443,19 @@ are no dependencies:
 
 ```bash
 for m in canary certs mcpclient safety argen brain sentry toolscan interdict \
-         memory surface autoscan anomaly daemon; do python3 airlock/$m.py; done
+         memory surface autoscan anomaly daemon integrity; do python3 airlock/$m.py; done
 for m in report trifecta fides_export supabase_sync; do
   python3 airlock/$m.py --self-test; done
 ```
 
-**18 modules · 280+ checks · CI on Linux and macOS, Python 3.9 / 3.11 / 3.13.**
+```
+
+```bash
+python3 examples/redteam.py     # twelve attacks against the real code
+```
+
+**19 modules · 300+ checks · 12 red-team attacks · CI on Linux and macOS,
+Python 3.9 / 3.11 / 3.13.**
 
 `corpus/` holds measured behaviour for a set of **publicly installable** MCP
 servers, recorded by `airlock probe`. It is research data, not part of the tool —

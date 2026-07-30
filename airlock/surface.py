@@ -92,6 +92,15 @@ DOC_REPORTABLE = {
     "homoglyph-mix",          # nor script-mixing disguise
 }
 
+# Anything toolscan found only AFTER undoing a disguise is reportable in a
+# document too, whatever the underlying rule was. The calibration argument for
+# the narrow list above is that a skill is developer prose, so ordinary wording
+# like "put your key in .env" must not fire. That argument does not extend to
+# wording that was hidden with homoglyphs, zero-width characters or base64.
+# Documentation never needs its own sentences disguised, so the disguise is the
+# finding. Red team A10, and the published attack class it comes from.
+DOC_REPORTABLE_PREFIXES = ("obfuscated:",)
+
 # Genres that are documentation rather than metadata.
 DOC_KINDS = {"skill", "instruction", "agent"}
 
@@ -307,7 +316,9 @@ def scan_item(item: SurfaceItem) -> List[Any]:
         # CITED. Security documentation quoting the attacks it teaches you to
         # detect was the last surviving false-positive class.
         live = [h for h in hits
-                if h.rule in DOC_REPORTABLE and not _is_cited(item.text, h.offset)]
+                if (h.rule in DOC_REPORTABLE
+                    or h.rule.startswith(DOC_REPORTABLE_PREFIXES))
+                and not _is_cited(item.text, h.offset)]
         return hits if live else []
 
     # Anything else (terse metadata) keeps the strict reading for third-party

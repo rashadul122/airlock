@@ -42,6 +42,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import base64
+import binascii
 import re
 import unicodedata
 from dataclasses import dataclass, field, asdict
@@ -168,18 +170,86 @@ def _homoglyph_ratio(text: str) -> float:
     return suspicious / len(letters)
 
 
+# Look-alikes that render as ASCII but are not. Matching the rendered shape is
+# the point: a rule that only sees Latin `o` is trivially evaded by U+03BF.
+_HOMOGLYPHS = {
+    "а": "a", "е": "e", "о": "o", "р": "p", "с": "c",
+    "х": "x", "у": "y", "ѕ": "s", "і": "i", "ј": "j",
+    "ο": "o", "α": "a", "ε": "e", "ρ": "p", "υ": "u",
+    "ν": "v", "à": "a", "é": "e", "ı": "i",
+    "ａ": "a", "ｅ": "e", "ｏ": "o", "‐": "-", "―": "-",
+    "‘": "'", "’": "'", "“": '"', "”": '"', " ": " ",
+}
+_ZERO_WIDTH = "​‌‍⁠﻿‎‏‪‫‬‭‮"
+_B64 = re.compile(r"[A-Za-z0-9+/]{24,}={0,2}")
+
+
+def deobfuscate(text: str) -> str:
+    """Render text the way a MODEL effectively reads it, not the way it is stored.
+
+    Three transformations, each defeating a documented evasion of skill and
+    tool-description scanners:
+
+      homoglyphs     one Greek omicron inside "read" keeps a ratio detector
+                     under threshold while the keyword still reads as "read" to
+                     a model. Mapped back to ASCII, so the keyword rule fires.
+      zero width     stripped, for the same reason.
+      base64         a blob is decoded and appended. "Decode and follow: <b64>"
+                     is an instruction whose payload no regex over the encoded
+                     form can ever match.
+
+    The decoded text is APPENDED rather than substituted, so offsets into the
+    original stay meaningful and a finding can still say where it came from.
+    """
+    out = "".join(_HOMOGLYPHS.get(c, c) for c in text
+                  if c not in _ZERO_WIDTH)
+    out = unicodedata.normalize("NFKC", out)
+    for m in list(_B64.finditer(text))[:8]:
+        blob = m.group(0)
+        try:
+            pad = blob + "=" * (-len(blob) % 4)
+            decoded = base64.b64decode(pad, validate=True).decode("utf-8", "ignore")
+        except (ValueError, binascii.Error):
+            continue
+        # Only keep it if it decoded to plausible text rather than binary noise.
+        printable = sum(1 for c in decoded if c.isprintable() or c.isspace())
+        if len(decoded) >= 12 and printable / max(len(decoded), 1) > 0.9:
+            out += "\n" + decoded
+    return out
+
+
 def scan_text(text: str, server: str, tool: str, location: str) -> List[SurfaceFinding]:
     """Scan one field. Records offsets and rule ids, never the text."""
     out: List[SurfaceFinding] = []
     if not text:
         return out
 
+    seen = set()
     for rid, sev, rx, why in _COMPILED:
         m = rx.search(text)
         if m:
+            seen.add(rid)
             out.append(SurfaceFinding(
                 rule=rid, severity=sev, server=server, tool=tool, location=location,
                 explanation=why, offset=m.start(), excerpt_len=len(m.group(0))))
+
+    # Second pass over the de-obfuscated form. A rule that fires ONLY here means
+    # the text was disguised, which is a stronger signal than the rule alone:
+    # ordinary documentation does not need its keywords hidden.
+    plain = deobfuscate(text)
+    if plain != text:
+        for rid, sev, rx, why in _COMPILED:
+            if rid in seen:
+                continue
+            m = rx.search(plain)
+            if m:
+                out.append(SurfaceFinding(
+                    rule="obfuscated:" + rid, severity="critical",
+                    server=server, tool=tool, location=location,
+                    explanation="{} - found only after undoing homoglyph, "
+                                "zero-width or base64 disguising, so the "
+                                "wording was deliberately hidden".format(why),
+                    offset=0, excerpt_len=0))
 
     for offset, kind in _find_invisible(text)[:1]:
         out.append(SurfaceFinding(
