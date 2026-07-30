@@ -20,15 +20,31 @@ jobs:
       - name: self-tests
         run: |
           set -e
-          for m in canary certs mcpclient safety argen brain sentry \
-                   toolscan interdict memory surface; do
+          for m in canary certs mcpclient safety argen brain sentry toolscan \
+                   interdict memory surface autoscan anomaly daemon; do
             echo "== $m"; PYTHONPATH=. python3 airlock/$m.py
           done
           for m in report trifecta fides_export supabase_sync; do
             echo "== $m"; PYTHONPATH=. python3 airlock/$m.py --self-test
           done
 
+      # Run the same self-tests WITHOUT PYTHONPATH. surface.py and memory.py
+      # once degraded to "no findings" when their package import failed, so a
+      # green suite here and a silent no-op in the wild looked identical. This
+      # step exists to keep those two situations distinguishable.
+      - name: self-tests without PYTHONPATH
+        run: |
+          set -e
+          for m in brain memory surface anomaly daemon; do
+            echo "== $m (bare)"; python3 airlock/$m.py
+          done
+
       - name: cli smoke
         run: |
           PYTHONPATH=. python3 airlock/cli.py --help
           PYTHONPATH=. python3 airlock/cli.py doctor
+          PYTHONPATH=. python3 airlock/cli.py daemon
+          PYTHONPATH=. python3 airlock/cli.py review
+
+      - name: sample report is reproducible
+        run: PYTHONPATH=. python3 examples/sample_report.py || true

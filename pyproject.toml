@@ -26,8 +26,8 @@ pdf = ["reportlab>=4.0"]
 airlock = "airlock.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/YOURNAME/airlock"
-Issues = "https://github.com/YOURNAME/airlock/issues"
+Homepage = "https://github.com/rashadul122/airlock"
+Issues = "https://github.com/rashadul122/airlock/issues"
 
 [tool.setuptools.packages.find]
 include = ["airlock*"]

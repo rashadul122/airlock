@@ -1,9 +1,9 @@
 #!/bin/sh
 # airlock installer - stdlib only, no dependencies to resolve.
-#   curl -fsSL https://raw.githubusercontent.com/YOURNAME/airlock/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/rashadul122/airlock/main/install.sh | sh
 set -e
 
-REPO="${AIRLOCK_REPO:-https://github.com/YOURNAME/airlock}"
+REPO="${AIRLOCK_REPO:-https://github.com/rashadul122/airlock}"
 DEST="${AIRLOCK_HOME:-$HOME/.airlock-src}"
 BIN="${AIRLOCK_BIN:-$HOME/.local/bin}"
 
@@ -32,5 +32,6 @@ esac
 
 echo
 echo "installed. start with:"
-echo "   airlock doctor     what is protected, and what is not"
-echo "   airlock check      is my agent configuration safe?"
+echo "   airlock init       assess everything, write the report, offer protection"
+echo
+echo "after that, just run 'airlock' for the menu."

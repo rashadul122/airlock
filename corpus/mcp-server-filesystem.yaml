@@ -1,7 +1,7 @@
 corpus_version: 1
 server: mcp-server-filesystem
 scope: public-registry
-command: "npx -y @modelcontextprotocol/server-filesystem /home/user/Claude/airlock/probes/public-workspace/mcp-server-filesystem/granted"
+command: "npx -y @modelcontextprotocol/server-filesystem /tmp/sandbox/granted"
 server_info:
   name: secure-filesystem-server
   version: 0.2.0

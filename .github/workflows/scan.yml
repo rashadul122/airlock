@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
-      - run: curl -fsSL https://raw.githubusercontent.com/YOURNAME/airlock/main/install.sh | sh
+      - run: curl -fsSL https://raw.githubusercontent.com/rashadul122/airlock/main/install.sh | sh
       - name: capability partition
         run: ~/.local/bin/airlock check     # exits 1 on a trifecta violation
       - name: poisoned skills, hooks and instructions
