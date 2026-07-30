@@ -54,6 +54,20 @@ python3 airlock/cli.py doctor
 
 ## Use
 
+There are two commands to remember. Everything else is optional.
+
+```sh
+airlock init     # first run: assess everything, write the report, offer protection
+airlock          # every day after: a menu
+```
+
+`init` walks seven steps, asks before anything launches code or edits your
+config, and leaves a PDF behind. `airlock` on its own opens a numbered menu and
+shows whether the monitor is on and whether anything is frozen.
+
+<details>
+<summary>The individual commands, if you prefer typing them</summary>
+
 ```sh
 airlock doctor      # what is protected, and what is not
 airlock check       # is my agent configuration safe?        (instant, read-only)
@@ -62,13 +76,65 @@ airlock scan        # are my MCP tool descriptions poisoned?
 airlock memory      # is my long-term memory intact?
 airlock report      # write a two-page PDF of every read-only check
 airlock probe       # what do my connectors actually do?     (launches them)
+airlock daemon      # the always-on monitor: status, install, uninstall
+airlock review      # what got frozen, why, and what happens if you allow it
 airlock watch       # alert me when a sensitive file leaves  (live)
 airlock guard '<cmd>'   # freeze a dangerous command before it runs
 ```
 
 Ordered by cost. `doctor`, `check`, `surface`, `scan` and `memory` are read-only and
-take seconds. `probe` launches third-party code in a sandbox. `watch` and `guard`
-run continuously. **Nothing destructive runs without an explicit decision.**
+take seconds. `probe` launches third-party code in a sandbox. `watch`, `guard` and
+`daemon` run continuously. **Nothing destructive runs without an explicit decision.**
+
+</details>
+
+### Always on
+
+```sh
+airlock daemon --install --apply    # starts now, and at every login
+airlock daemon --uninstall --apply  # reverses it
+```
+
+A launch agent that polls every 20 seconds and stays quiet. It watches the files
+that decide what your agent does — skills, hooks, agents, `settings.json`, MCP
+configs — plus connector tool surfaces and long-term memory. Terminal commands
+and tool calls reach it through the hooks.
+
+**What "freeze" means, precisely.** A background process cannot un-run something
+that already ran, and pretending otherwise would be the same mistake as reporting
+an unmeasured value as `false`:
+
+| | |
+|---|---|
+| **The hook prevents** | `pre-bash` calls `airlock guard`, which exits non-zero. The command never executes. This is the only true block. |
+| **The daemon contains** | It sees what already happened, writes a reviewable **hold**, and refuses every subsequent guarded command until a person clears it. The blast radius stops at the first event instead of the tenth. |
+
+```sh
+airlock review                     # what is held, why, and the consequence of allowing it
+airlock review --release <id>      # clear it
+```
+
+### What counts as suspicious
+
+Two kinds of rule, because they need different evidence:
+
+| | Works from | Can freeze? |
+|---|---|---|
+| **Deterministic** — secret in an outbound body, dangerous command, trifecta assembled, poisoned skill, tool-surface drift | the first minute | **yes** |
+| **Behavioural** — novel tool, novel destination, egress volume spike, dormant credential read | once a baseline exists | never |
+
+Behavioural rules stay **completely silent** until the baseline is ~3 days and 50
+observations old, and only escalate from notice to alert at 30 days. On day one
+every tool and host is novel, so reporting novelty would just be reporting that
+you installed something.
+
+**A statistical outlier never freezes anything.** The cost of a false freeze is a
+person disabling the tool, and a disabled tool protects nobody. Only a rule that
+cannot be wrong is allowed to stop your work. Two independent behavioural signals
+in one window promote a notice to an alert — the composite means more than either
+part.
+
+Full taxonomy with the evidence behind each rule: `python3 airlock/anomaly.py`.
 
 ### In CI
 
@@ -190,13 +256,20 @@ Every module carries its own self-test. There is no test framework because there
 are no dependencies:
 
 ```sh
-for m in canary certs mcpclient safety argen brain sentry toolscan \
-         interdict memory surface; do python3 airlock/$m.py; done
+for m in canary certs mcpclient safety argen brain sentry toolscan interdict \
+         memory surface autoscan anomaly daemon; do python3 airlock/$m.py; done
 for m in report trifecta fides_export supabase_sync; do
   python3 airlock/$m.py --self-test; done
 ```
 
-**15 modules · 200+ checks · CI on Linux and macOS, Python 3.9 / 3.11 / 3.13.**
+**18 modules · 280+ checks · CI on Linux and macOS, Python 3.9 / 3.11 / 3.13.**
+
+One of these tests exists because that exact command used to lie. `surface.py`
+fell back to `scan_text = None` when run as a script rather than imported as a
+package, and `scan_item` returned `[]` instead of raising — so the documented
+test command printed a clean surface with the detector switched off. There is no
+fallback now: if a scanner cannot load its rules it raises. A scanner that cannot
+run must never report clean.
 
 ## Licence
 

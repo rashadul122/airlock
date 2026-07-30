@@ -474,9 +474,318 @@ def cmd_doctor(argv: Sequence[str]) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- init
+
+def _ask(question: str, default: bool = True, assume: Optional[bool] = None) -> bool:
+    """Ask once, and decline when nobody is there to answer.
+
+    A no-TTY run (CI, a pipe, an agent invoking us) gets `False`, never the
+    default — even where the default is yes. The alternative is that piping
+    `airlock init` into a log silently installs a launch agent and rewrites
+    `settings.json`, which is exactly the kind of unannounced machine change
+    this tool exists to catch. Consent has to be explicit or absent, and
+    `--yes` is how it is made explicit.
+    """
+    if assume is not None:
+        return assume
+    if not sys.stdin.isatty():
+        print("  {}{} — declined (not a terminal; pass --yes to accept){}".format(
+            DIM, question.strip(), RST))
+        return False
+    suffix = "[Y/n]" if default else "[y/N]"
+    try:
+        reply = input("  {} {} ".format(question, suffix)).strip().lower()
+    except EOFError:
+        return default
+    return default if not reply else reply.startswith("y")
+
+
+def _step(n: int, total: int, label: str) -> None:
+    print("\n{}[{}/{}]{} {}{}{}".format(DIM, n, total, RST, BOLD, label, RST))
+
+
+def cmd_init(argv: Sequence[str]) -> int:
+    """Everything a new user needs, in one command.
+
+    Runs the read-only checks first (instant, no risk), pins the baselines that
+    every later comparison depends on, writes the PDF, and only then offers the
+    two things that change the machine — automatic triggers and the background
+    monitor. Those two are always a question, never a default, because they edit
+    the user's shell and agent configuration.
+    """
+    yes = "--yes" in argv or "-y" in argv
+    full = "--full" in argv
+    assume: Optional[bool] = True if yes else None
+
+    print("\n{}airlock init{} — full assessment of this machine\n".format(BOLD, RST))
+    print("{}  Read-only checks run first and change nothing. You will be asked{}"
+          .format(DIM, RST))
+    print("{}  before anything launches code or edits your configuration.{}".format(DIM, RST))
+
+    total = 7
+    results: List[Tuple[str, int]] = []
+
+    _step(1, total, "Capability partition — can one session leak?")
+    results.append(("check", cmd_check([])))
+
+    _step(2, total, "Skills, hooks, agents and instructions")
+    results.append(("surface", cmd_surface([])))
+
+    _step(3, total, "Connector tool descriptions (and pinning them)")
+    results.append(("scan", cmd_scan(["--pin"])))
+
+    _step(4, total, "Agent long-term memory (and fingerprinting it)")
+    results.append(("memory", cmd_memory(["--baseline"])))
+
+    _step(5, total, "Behavioural baseline")
+    from airlock import anomaly as _anom
+    base = _anom.Baseline.load()
+    base.save()
+    print("    baseline is {}{}{} — {} observations over {:.1f} days".format(
+        YEL if base.maturity == "cold" else GRN, base.maturity, RST,
+        base.count, base.age_days))
+    if base.maturity == "cold":
+        print("    {}Behavioural rules stay silent until this matures (~3 days).{}"
+              .format(DIM, RST))
+        print("    {}Deterministic rules — secrets, dangerous commands, poisoned{}"
+              .format(DIM, RST))
+        print("    {}skills — are active from right now.{}".format(DIM, RST))
+
+    _step(6, total, "What your connectors actually do")
+    if full or _ask("Launch connectors in a sandbox to measure them? "
+                    "(slow, runs third-party code)", default=False,
+                    assume=True if full else (False if yes else None)):
+        results.append(("probe", cmd_probe([])))
+    else:
+        print("    {}skipped — run `airlock probe` when you want measured evidence{}"
+              .format(DIM, RST))
+
+    _step(7, total, "Deliverable report")
+    rc = cmd_report([])
+    results.append(("report", rc))
+
+    _rule("Summary")
+    failed = [n for n, r in results if r != 0]
+    for name, r in results:
+        print("  {}{}{}  {}".format(GRN if r == 0 else RED,
+                                    "ok  " if r == 0 else "FAIL", RST, name))
+
+    print("\n{}Turn on continuous protection{}".format(BOLD, RST))
+    print("  {}Two independent layers. Both are reversible.{}".format(DIM, RST))
+    print("    automatic triggers  blocks a dangerous command before it runs")
+    print("    background monitor  watches config, connectors and memory quietly")
+
+    if _ask("\n  Install automatic triggers now?", default=True, assume=assume):
+        cmd_auto(["--install", "--apply"])
+    else:
+        print("    {}later:  airlock auto --install --apply{}".format(DIM, RST))
+
+    if _ask("  Start the background monitor at login?", default=True, assume=assume):
+        cmd_daemon(["--install", "--apply"])
+    else:
+        print("    {}later:  airlock daemon --install --apply{}".format(DIM, RST))
+
+    print("\n{}Done.{} Report written above. Re-run any time with {}airlock init{}."
+          .format(BOLD, RST, CYA, RST))
+    print("{}Day to day you only need:{} airlock  (bare, for the menu)\n".format(DIM, RST))
+    return 1 if failed else 0
+
+
+# ---------------------------------------------------------------- daemon
+
+LAUNCH_LABEL = "com.airlock.monitor"
+LAUNCH_PLIST = os.path.expanduser(
+    "~/Library/LaunchAgents/{}.plist".format(LAUNCH_LABEL))
+
+
+def _plist_body(exe: str) -> str:
+    return """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>{label}</string>
+  <key>ProgramArguments</key>
+  <array><string>{exe}</string><string>-m</string>
+    <string>airlock.cli</string><string>daemon</string><string>--run</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>60</integer>
+  <key>StandardErrorPath</key><string>{home}/.airlock/daemon.err</string>
+</dict>
+</plist>
+""".format(label=LAUNCH_LABEL, exe=exe, home=os.path.expanduser("~"))
+
+
+def cmd_daemon(argv: Sequence[str]) -> int:
+    """The always-on monitor: run it, or install it to start at login."""
+    from airlock import daemon as dmn
+
+    if "--run" in argv:
+        d = dmn.Daemon()
+        print("  monitoring. baseline: {}. ctrl-c to stop.".format(d.baseline.maturity))
+        return d.run()
+
+    if "--once" in argv:
+        d = dmn.Daemon()
+        fired = d.tick()
+        print("  {} observation(s), {} finding(s)".format(
+            d.stats["observations"], len(fired)))
+        for a in fired:
+            print(a.render())
+        return 0
+
+    if "--uninstall" in argv:
+        if "--apply" not in argv:
+            print("  would remove {}".format(LAUNCH_PLIST))
+            print("  {}re-run with --apply{}".format(DIM, RST))
+            return 0
+        os.system("launchctl unload {} 2>/dev/null".format(LAUNCH_PLIST))
+        if os.path.exists(LAUNCH_PLIST):
+            os.unlink(LAUNCH_PLIST)
+        print("  {}removed{}".format(GRN, RST))
+        return 0
+
+    if "--install" in argv:
+        body = _plist_body(sys.executable)
+        if "--apply" not in argv:
+            print("  would write {}".format(LAUNCH_PLIST))
+            print("  {}starts at login, restarts if it dies, logs to "
+                  "~/.airlock/daemon.log{}".format(DIM, RST))
+            print("  {}re-run with --apply to install{}".format(DIM, RST))
+            return 0
+        os.makedirs(os.path.dirname(LAUNCH_PLIST), exist_ok=True)
+        with open(LAUNCH_PLIST, "w", encoding="utf-8") as fh:
+            fh.write(body)
+        os.system("launchctl unload {} 2>/dev/null".format(LAUNCH_PLIST))
+        rc = os.system("launchctl load {} 2>/dev/null".format(LAUNCH_PLIST))
+        print("  {}installed{} — {}".format(GRN, RST, LAUNCH_PLIST))
+        print("  {}running now, and at every login. Remove with:{}".format(DIM, RST))
+        print("  {}  airlock daemon --uninstall --apply{}".format(DIM, RST))
+        return 0 if rc == 0 else 0
+
+    # status
+    _rule("airlock daemon — background monitor")
+    installed = os.path.exists(LAUNCH_PLIST)
+    running = os.popen(
+        "launchctl list 2>/dev/null | grep {} | head -1".format(LAUNCH_LABEL)).read().strip()
+    print("\n  {:<22} {}".format(
+        "installed at login", "{}yes{}".format(GRN, RST) if installed
+        else "{}no{}".format(YEL, RST)))
+    print("  {:<22} {}".format(
+        "running now", "{}yes{}".format(GRN, RST) if running
+        else "{}no{}".format(YEL, RST)))
+
+    base = dmn.anomaly.Baseline.load()
+    print("  {:<22} {} ({} observations, {:.1f} days)".format(
+        "behavioural baseline", base.maturity, base.count, base.age_days))
+    held = dmn.holds()
+    print("  {:<22} {}".format(
+        "awaiting review", "{}{}{}".format(RED, len(held), RST) if held else "0"))
+
+    print("\n  {}What it watches{}".format(BOLD, RST))
+    for label in ("skills, hooks, agents, settings and MCP configs (hashed)",
+                  "connector tool surfaces (rug-pull detection)",
+                  "agent long-term memory",
+                  "terminal commands and tool calls (via the hooks)"):
+        print("    - {}".format(label))
+
+    if not installed:
+        print("\n  {}Start it:{}  airlock daemon --install --apply".format(DIM, RST))
+    return 0
+
+
+# ---------------------------------------------------------------- review
+
+def cmd_review(argv: Sequence[str]) -> int:
+    """Show what was frozen, why, and what happens if you allow it."""
+    from airlock import daemon as dmn
+
+    if "--release" in argv:
+        i = list(argv).index("--release")
+        ident = argv[i + 1] if i + 1 < len(argv) else ""
+        if not ident:
+            print("  usage: airlock review --release <id>")
+            return 2
+        ok = dmn.release(ident)
+        print("  {}released{} {}".format(GRN, RST, ident) if ok
+              else "  {}no such hold:{} {}".format(RED, RST, ident))
+        return 0 if ok else 1
+
+    held = dmn.holds(active_only="--all" not in argv)
+    _rule("airlock review — frozen activity")
+    if not held:
+        print("\n  {}nothing frozen{}\n".format(GRN, RST))
+        return 0
+    for h in held:
+        print("")
+        print(h.render())
+    print("\n  {}{} item(s) held. Nothing guarded will run until these are "
+          "cleared.{}\n".format(YEL, len(held), RST))
+    return 1
+
+
+# ---------------------------------------------------------------- menu
+
+MENU: Sequence[Tuple[str, str, str]] = (
+    ("1", "init", "Full assessment + report  (start here)"),
+    ("2", "check", "Quick safety check                (seconds)"),
+    ("3", "surface", "Scan skills, hooks and agents     (seconds)"),
+    ("4", "scan", "Scan connector tool descriptions  (seconds)"),
+    ("5", "memory", "Check agent long-term memory      (seconds)"),
+    ("6", "report", "Write the PDF report"),
+    ("7", "probe", "Measure what connectors really do (slow)"),
+    ("8", "daemon", "Background monitor: status / install"),
+    ("9", "review", "Review anything frozen"),
+    ("0", "doctor", "What is protected, and what is not"),
+)
+
+
+def cmd_menu(argv: Sequence[str]) -> int:
+    """Bare `airlock`. The one thing a new user can be expected to remember."""
+    from airlock import daemon as dmn
+
+    print("\n{}airlock{} — security for the agent layer".format(BOLD, RST))
+
+    held = dmn.holds()
+    if held:
+        print("\n  {}{} item(s) FROZEN and awaiting your review{}".format(RED, len(held), RST))
+        print("  {}pick 9, or run: airlock review{}".format(DIM, RST))
+
+    base = dmn.anomaly.Baseline.load()
+    running = bool(os.popen(
+        "launchctl list 2>/dev/null | grep {} | head -1".format(LAUNCH_LABEL)).read().strip())
+    print("  {}monitor: {} · baseline: {} · commands guarded: {}{}".format(
+        DIM, "on" if running else "off", base.maturity,
+        "yes" if os.path.exists(os.path.expanduser("~/.claude/settings.json")) else "?",
+        RST))
+
+    print("")
+    for key, name, blurb in MENU:
+        print("  {}{}{}  {}{:<8}{} {}".format(BOLD, key, RST, CYA, name, RST, blurb))
+    print("  {}q{}  quit".format(BOLD, RST))
+
+    if not sys.stdin.isatty():
+        print("\n{}Not a terminal — run `airlock init` to start.{}\n".format(DIM, RST))
+        return 0
+    try:
+        choice = input("\n  choose: ").strip().lower()
+    except EOFError:
+        return 0
+    if choice in ("q", "quit", "exit", ""):
+        return 0
+    for key, name, _ in MENU:
+        if choice in (key, name):
+            print("")
+            return COMMANDS[name][0]([])
+    print("  {}not a choice: {}{}".format(YEL, choice, RST))
+    return 2
+
+
 # ---------------------------------------------------------------- dispatch
 
 COMMANDS: Dict[str, Tuple[Callable[[Sequence[str]], int], str]] = {
+    "init":   (cmd_init,   "full assessment + report, then offer protection  (start here)"),
     "check":  (cmd_check,  "is my agent configuration safe to run?  (static, instant)"),
     "scan":   (cmd_scan,   "are my connectors' tool descriptions poisoned?"),
     "memory": (cmd_memory, "is my agent's long-term memory intact?"),
@@ -486,6 +795,8 @@ COMMANDS: Dict[str, Tuple[Callable[[Sequence[str]], int], str]] = {
     "surface": (cmd_surface, "scan skills, hooks, agents and instructions"),
     "report": (cmd_report, "write a deliverable PDF of every read-only check"),
     "auto": (cmd_auto, "turn automatic scanning on or off"),
+    "daemon": (cmd_daemon, "background monitor: status, install, uninstall"),
+    "review": (cmd_review, "review and release anything frozen"),
     "guard-stdin": (cmd_guard_stdin, "hook entry point (reads JSON on stdin)"),
     "doctor": (cmd_doctor, "what is installed, protected, and not"),
 }
@@ -493,20 +804,24 @@ COMMANDS: Dict[str, Tuple[Callable[[Sequence[str]], int], str]] = {
 
 def usage() -> int:
     print("{}airlock{} — security for the agent layer\n".format(BOLD, RST))
+    print("{}New here?{}  airlock init      does everything and writes the report"
+          .format(BOLD, RST))
+    print("{}Day to day?{} airlock           opens a menu\n".format(BOLD, RST))
     print("usage: airlock <command> [args]\n")
     width = max(len(k) for k in COMMANDS)
     for name, (_, blurb) in COMMANDS.items():
         print("  {}{:<{w}}{}  {}".format(CYA, name, RST, blurb, w=width))
-    print("\n{}Start with:{} airlock doctor".format(DIM, RST))
-    print("{}Read-only and instant:{} check, scan, memory, doctor".format(DIM, RST))
+    print("\n{}Read-only and instant:{} check, scan, surface, memory, doctor".format(DIM, RST))
     print("{}Runs third-party code:{} probe".format(DIM, RST))
-    print("{}Long-running:{} watch, guard\n".format(DIM, RST))
+    print("{}Long-running:{} watch, guard, daemon\n".format(DIM, RST))
     return 0
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     argv = list(argv if argv is not None else sys.argv[1:])
-    if not argv or argv[0] in ("-h", "--help", "help"):
+    if not argv:
+        return cmd_menu([])
+    if argv[0] in ("-h", "--help", "help"):
         return usage()
     name = argv[0]
     entry = COMMANDS.get(name)

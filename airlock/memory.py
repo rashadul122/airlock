@@ -54,8 +54,13 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 try:
     from airlock.toolscan import scan_text as _scan_injection
-except ImportError:  # standalone use
-    _scan_injection = None
+except ImportError:  # executed as a script: put the repo root on the path
+    # Never fall back to None here. See the note in surface.py: a scanner that
+    # silently degrades to "no findings" reports clean when it is simply not
+    # running, which is worse than not existing.
+    import sys as _sys
+    _sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from airlock.toolscan import scan_text as _scan_injection
 
 SEV = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 

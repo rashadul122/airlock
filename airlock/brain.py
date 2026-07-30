@@ -42,7 +42,13 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from airlock.safety import Tier, classify
+try:
+    from airlock.safety import Tier, classify
+except ImportError:  # executed as a script: put the repo root on the path
+    import os as _os
+    import sys as _sys
+    _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
+    from airlock.safety import Tier, classify
 
 # Values we refuse to send regardless of who proposed them. A model asked for
 # "semantically valid arguments" will cheerfully propose `{"path": "/"}` or
