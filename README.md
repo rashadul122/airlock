@@ -47,6 +47,38 @@ silent.
 | 9 | `brain.py` — optional AI assist behind a deterministic verifier | done |
 | 10 | `fides_export.py` — emit the corpus as FIDES annotations | done |
 | 11 | `supabase_sync.py` — publish the corpus to Postgres | done |
+| 12 | `sentry.py` — live egress monitor: which sensitive file just left | done |
+
+### Sentry — watching your real files, not planted canaries
+
+The probe answers *what could this connector do*. Sentry answers the question you
+actually worry about: **which of my real files just left this machine, and where
+did it go.**
+
+```bash
+python3 airlock/sentry.py            # self-test
+python3 airlock/sentry.py --watch    # live monitor
+```
+
+It indexes your credential files, then checks every outbound request body. When
+`~/.env` or `~/.ssh/id_rsa` appears in traffic — to `api.anthropic.com`,
+`api.openai.com`, or anywhere else — you get a desktop notification naming the
+file and the destination, within a second.
+
+**The index never stores your secrets.** A monitor holding a copy of every
+credential on the machine, in one file, is a worse problem than the one it
+solves: it builds exactly the single-target archive an attacker wants. Sentry
+keeps only per-install salted HMACs of content fragments. If the index leaks it
+reveals nothing, and the same rule governs the log — request query strings are
+redacted at construction, because secrets are routinely exfiltrated *in* the
+query and a monitor must never write one into its own logfile.
+
+Catches: exact content, line fragments, re-wrapped blobs, base64 and URL-encoded
+copies, and — via format rules — credentials it was never shown (`sk-`, `ghp_`,
+`AKIA`, PEM blocks, JWTs, Postgres DSNs).
+
+**What it cannot do:** see inside a provider's cloud. It catches the *crossing*,
+not what happens after. See the [data-flow trace](../websec/report/data-flow-trace.html).
 
 ### Publishing the corpus
 
