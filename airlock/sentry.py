@@ -482,7 +482,14 @@ if __name__ == "__main__":
         home = os.path.join(tmp, "home")
         os.makedirs(os.path.join(home, ".ssh"), exist_ok=True)
         os.makedirs(os.path.join(home, ".aws"), exist_ok=True)
-        env_secret = "REDACTED_FIXTURE"
+        # Built at runtime, never written as a literal. The test needs a string
+        # shaped like a live key; a repository must not CONTAIN one. GitHub's
+        # push protection blocks the literal form on sight - correctly, since a
+        # scanner cannot tell a fixture from the real thing, and neither can
+        # anyone who finds it later.
+        env_secret = "sk_" + "live_" + "".join(
+            secrets.choice("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
+            for _ in range(32))
         with open(os.path.join(home, ".env"), "w") as fh:
             fh.write("# app config\nDEBUG=true\n"
                      "STRIPE_SECRET_KEY={}\n"
