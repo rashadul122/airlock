@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "airlock-probe"
+version = "0.2.0"
+description = "Security for the agent layer: measures what your AI connectors, skills and hooks actually do"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.9"
+keywords = ["mcp", "ai-security", "prompt-injection", "agent-security", "llm"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+]
+dependencies = []                     # stdlib only, on purpose
+
+[project.optional-dependencies]
+pdf = ["reportlab>=4.0"]
+
+[project.scripts]
+airlock = "airlock.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/YOURNAME/airlock"
+Issues = "https://github.com/YOURNAME/airlock/issues"
+
+[tool.setuptools.packages.find]
+include = ["airlock*"]

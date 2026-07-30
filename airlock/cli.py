@@ -85,15 +85,29 @@ def cmd_check(argv: Sequence[str]) -> int:
         print("  no MCP configuration found")
         return 2
 
+    # Without measured tool names this check is DEGRADED: it sees one pseudo-tool
+    # per server instead of the real inventory, and a trifecta that is obvious at
+    # tool level can disappear at server level. A fresh clone has no corpus
+    # (probes/ is gitignored), so silence here would hand a new user a false PASS
+    # — the worst possible first result. Say so instead.
+    degraded = not measured
     findings = analyze(tools)
     print(render(findings, total_tools=len(tools), total_servers=len(servers)))
+    if degraded:
+        print("  {}REDUCED CHECK{} — no measured tool inventory on this machine.".format(
+            YEL, RST))
+        print("  Server names alone were classified. Run `airlock scan` (seconds, "
+              "launches\n  nothing destructive) or `airlock probe` for the full "
+              "tool-level check.\n")
     # Case-fold before comparing. trifecta emits "CRITICAL"/"HIGH"; comparing
     # against lowercase silently matched nothing, so the summary reported PASS
     # directly underneath a printed CRITICAL finding. A verdict that contradicts
     # its own output is worse than printing no verdict at all.
     bad = [f for f in findings if f.severity.lower() in ("critical", "high")]
     _verdict(not bad,
-             "no session holds all the capabilities needed to exfiltrate",
+             ("no violation detectable from configuration alone — run `airlock scan` "
+              "to confirm at tool level" if degraded else
+              "no session holds all the capabilities needed to exfiltrate"),
              "this configuration can be steered into leaking data")
     return 1 if bad else 0
 
@@ -273,6 +287,29 @@ def cmd_guard(argv: Sequence[str]) -> int:
     return 1
 
 
+# ---------------------------------------------------------------- surface
+
+def cmd_surface(argv: Sequence[str]) -> int:
+    """Scan the FULL attack surface: skills, hooks, agents, instructions."""
+    from airlock.surface import scan_all, summarise, render
+
+    _rule("airlock surface — skills, hooks, agents, instructions")
+    print("  Skills and instructions are loaded into the model's context, so they")
+    print("  are executable text. Hooks are run by the shell, with no model at all.\n")
+
+    findings, items = scan_all()
+    s = summarise(items)
+    print("  {:<14}{:>7}{:>14}".format("kind", "total", "third-party"))
+    for k, v in sorted(s.items(), key=lambda x: -x[1]["total"]):
+        print("  {:<14}{:>7}{:>14}".format(k, v["total"], v["third_party"]))
+    print()
+    print(render(findings))
+    _verdict(not findings,
+             "{} items scanned, none poisoned".format(len(items)),
+             "{} finding(s) across {} items".format(len(findings), len(items)))
+    return 1 if findings else 0
+
+
 # ---------------------------------------------------------------- report
 
 def cmd_report(argv: Sequence[str]) -> int:
@@ -364,6 +401,7 @@ COMMANDS: Dict[str, Tuple[Callable[[Sequence[str]], int], str]] = {
     "probe":  (cmd_probe,  "what do my connectors actually do?      (launches them)"),
     "watch":  (cmd_watch,  "alert me when a sensitive file leaves   (live)"),
     "guard":  (cmd_guard,  "freeze dangerous commands before they run"),
+    "surface": (cmd_surface, "scan skills, hooks, agents and instructions"),
     "report": (cmd_report, "write a deliverable PDF of every read-only check"),
     "doctor": (cmd_doctor, "what is installed, protected, and not"),
 }

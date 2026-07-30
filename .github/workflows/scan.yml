@@ -1,0 +1,18 @@
+name: airlock scan
+# Drop this into any repo that ships an agent configuration.
+on:
+  pull_request:
+  schedule: [{ cron: "0 6 * * 1" }]
+
+jobs:
+  agent-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: curl -fsSL https://raw.githubusercontent.com/YOURNAME/airlock/main/install.sh | sh
+      - name: capability partition
+        run: ~/.local/bin/airlock check     # exits 1 on a trifecta violation
+      - name: poisoned skills, hooks and instructions
+        run: ~/.local/bin/airlock surface

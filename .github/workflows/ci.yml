@@ -1,0 +1,34 @@
+name: ci
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.9", "3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      # Every module carries its own self-test; there is no test framework to
+      # install because the package has no dependencies.
+      - name: self-tests
+        run: |
+          set -e
+          for m in canary certs mcpclient safety argen brain sentry \
+                   toolscan interdict memory surface; do
+            echo "== $m"; PYTHONPATH=. python3 airlock/$m.py
+          done
+          for m in report trifecta fides_export supabase_sync; do
+            echo "== $m"; PYTHONPATH=. python3 airlock/$m.py --self-test
+          done
+
+      - name: cli smoke
+        run: |
+          PYTHONPATH=. python3 airlock/cli.py --help
+          PYTHONPATH=. python3 airlock/cli.py doctor
