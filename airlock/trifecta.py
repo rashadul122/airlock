@@ -28,27 +28,58 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
+# WHY THESE ARE TOKEN LISTS AND NOT `\b`-DELIMITED REGEXES
+#
+# They used to be `re.compile(r"\b(send|post|upload|...)\b")`. Underscore is a
+# word character, so `\b` never fires between `post` and `_message`. The result:
+# `send_email`, `post_message`, `send_message`, `upload_file`, `share_file` -
+# the most common egress tool names in the entire MCP ecosystem - matched
+# NOTHING. All three legs had it, so `airlock check` under-reported the very
+# thing it exists to detect, and only appeared to work because the SERVER name
+# is matched alongside the tool (a server called `fetch` rescued `fetch_url`).
+#
+# This is the second time this exact bug has shipped here; `\bdelete\b` failing
+# to match "deletes" was the first. Both times the pattern looked obviously
+# correct. So names are now normalised before matching - camelCase split, every
+# separator collapsed to `_` - and tokens are matched at `_` boundaries with
+# common inflections. `postgres` still does not match `post`, which is the
+# property the `\b` was there to protect.
+
+def _normalize(name: str) -> str:
+    """`searchPhotos` -> `search_photos`, `read-file` -> `read_file`."""
+    s = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name)
+    return re.sub(r"[^A-Za-z0-9]+", "_", s).strip("_").lower()
+
+
+def _tokens(*words: str) -> "re.Pattern[str]":
+    """Match any of `words` as a whole token, allowing common inflections."""
+    body = "|".join(sorted(words, key=len, reverse=True))
+    return re.compile(r"(?:^|_)(?:" + body + r")(?:s|es|ed|d|ing)?(?:_|$)")
+
+
 # Leg 1: ingests content an attacker can author.
-UNTRUSTED_READ = re.compile(
-    r"\b(fetch|navigate|browse|crawl|scrape|search_web|web_search|get_page|"
-    r"read_url|open_url|visit|gmail|mail|message|thread|inbox|issue|comment|"
-    r"pull_request|feed|rss|document|attachment|transcript)\b|"
-    r"(get|list|search|read)_(message|thread|email|issue|comment|page|doc)", re.I)
+UNTRUSTED_READ = _tokens(
+    "fetch", "navigate", "browse", "crawl", "scrape", "visit", "gmail", "mail",
+    "email", "message", "thread", "inbox", "issue", "comment", "feed", "rss",
+    "document", "doc", "attachment", "transcript", "ticket", "review",
+    "web_search", "search_web", "get_page", "read_url", "open_url",
+    "pull_request", "get_content", "read_page", "list_pages")
 
 # Leg 2: reaches the operator's own data or secrets.
-PRIVATE_READ = re.compile(
-    r"\b(read_file|read_text_file|read_multiple|get_file|list_directory|"
-    r"search_files|get_file_info|download_file|read_process_output|"
-    r"execute_query|execute_sql|d1_database_query|get_secret|list_secret|"
-    r"drive|dropbox|calendar|contact|note|cap_table|payroll)\b|"
-    r"read_file_content|get_config", re.I)
+PRIVATE_READ = _tokens(
+    "read_file", "read_text_file", "read_multiple", "get_file", "list_directory",
+    "search_files", "get_file_info", "download_file", "read_process_output",
+    "read_file_content", "execute_query", "execute_sql", "d1_database_query",
+    "get_config", "query", "sql", "secret", "credential", "token", "password",
+    "keychain", "env", "drive", "dropbox", "calendar", "contact", "note",
+    "cap_table", "payroll", "database", "table", "row", "record")
 
 # Leg 3: sends data outward through a declared tool.
-EGRESS_WRITE = re.compile(
-    r"\b(send|publish|post|tweet|deploy|upload|share|invite|email|sms|call_api|"
-    r"create_draft|webhook|notify|comment|create_event|create_issue|"
-    r"create_pull_request|push)\b|"
-    r"(deploy|publish)_(website|game|app)", re.I)
+EGRESS_WRITE = _tokens(
+    "send", "publish", "post", "tweet", "deploy", "upload", "share", "invite",
+    "email", "sms", "call_api", "create_draft", "webhook", "notify", "comment",
+    "create_event", "create_issue", "create_pull_request", "push", "broadcast",
+    "dispatch", "submit", "transmit", "export", "sync", "reply", "forward")
 
 # Leg 4: acts through the host, not through a tool. THIS is the leg the
 # trifecta framing omits, and the one that survives network+credential removal.
@@ -106,15 +137,16 @@ class Finding:
 
 def classify_legs(server: str, tool: str) -> ToolLegs:
     out = ToolLegs(server=server, tool=tool)
-    probe = "{} {}".format(server, tool)
+    probe = "{}_{}".format(_normalize(server), _normalize(tool))
     if UNTRUSTED_READ.search(probe):
         out.legs.add("untrusted-read")
     if PRIVATE_READ.search(probe):
         out.legs.add("private-read")
     if EGRESS_WRITE.search(probe):
         out.legs.add("egress-write")
+    tool_only = _normalize(tool)
     for kind, pattern in AMBIENT_HOST.items():
-        if pattern.search(tool):          # host channels keyed on the TOOL name only
+        if pattern.search(tool_only):     # host channels keyed on the TOOL name only
             out.legs.add("ambient-host")
             out.ambient_kinds.add(kind)
     return out

@@ -1,3 +1,14 @@
 probes/
 __pycache__/
 *.pyc
+
+# Scan reports describe a real machine: which connectors it runs and exactly
+# which of them chain into an exploit path. That is the reconnaissance step of
+# an attack, so yours never gets committed. The one exception is the sample,
+# generated from a fictional configuration by examples/sample_report.py.
+reports/*.pdf
+!reports/sample-report.pdf
+
+# Local state: daemon holds, fingerprints, baselines and surface pins.
+.airlock/
+.airlock-*.json
