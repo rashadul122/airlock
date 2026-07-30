@@ -59,6 +59,28 @@ _VERBS: Sequence[Tuple[Tier, Set[str]]] = (
         "install", "uninstall", "sync", "import", "export", "generate", "render",
         "build", "run", "exec", "execute", "invoke", "trigger", "confirm",
         "upsert", "register", "provision", "grant", "attach", "detach",
+        # UI / page interaction. Absent entirely at first, which left 18 of
+        # chrome-devtools' tools as `unknown` - two thirds of the whole
+        # unclassifiable population. These change page or application state and
+        # can submit forms, so they are mutating, and the ambiguous ones
+        # (hover, scroll, focus) sit here too because a wrong guess toward
+        # STRICTER is free under deny-by-default while a wrong guess toward
+        # looser is not.
+        "click", "drag", "fill", "type", "press", "tap", "swipe", "scroll",
+        "hover", "focus", "blur", "emulate", "resize", "close", "dismiss",
+        "accept", "handle", "toggle", "login", "logout", "authenticate",
+        "scan", "ignore", "suppress", "mute", "evaluate", "eval", "wait",
+        # Screen and memory capture. These sound observational, and putting them
+        # in READONLY would have auto-probed chrome-devtools' `take_screenshot`
+        # and `take_snapshot` - which launch a browser and photograph the
+        # OPERATOR'S SCREEN. Capturing host state is a private read of the
+        # broadest kind and the fourth trifecta leg, so it is held for human
+        # review rather than probed automatically.
+        "screenshot", "snapshot", "heapsnapshot", "capture", "record",
+        # Instrumentation. `lighthouse_audit` sounds observational but navigates
+        # and loads a page to do its work, so `audit`/`trace`/`profile` drive
+        # execution and are held rather than auto-probed.
+        "audit", "trace", "profile", "benchmark", "measure",
     }),
     (Tier.EGRESS, {
         "fetch", "navigate", "browse", "crawl", "scrape", "request", "curl",
@@ -70,6 +92,9 @@ _VERBS: Sequence[Tuple[Tier, Set[str]]] = (
         "health", "explain", "analyze", "analyse", "diff", "log", "logs",
         "history", "preview", "summarize", "summarise", "validate", "verify",
         "discover", "enumerate", "stat", "info", "detail", "details", "docs",
+        "echo", "tree", "reference", "message", "messages", "sum",
+        # NOTE: screen/heap capture and instrumentation verbs are deliberately
+        # NOT here - they drive execution rather than observe it. See MUTATING.
     }),
 )
 
