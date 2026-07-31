@@ -626,42 +626,80 @@ class EgressRecorder:
 if __name__ == "__main__":
     import json
     import sys
+    import threading
     import urllib.request
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    # A HERMETIC self-test. This used to POST to neverssl.com and then assert a
+    # flow had been captured, which made the suite depend on a third-party site
+    # being reachable from wherever it ran. It passed on five of six CI cells and
+    # failed on the sixth, which is the worst possible behaviour for a test: it
+    # taught nothing about the code and cost a red build. The proxy is now
+    # exercised against a server started inside this process, so the result
+    # depends only on the code under test.
+    class _Echo(BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            length = int(self.headers.get("Content-Length") or 0)
+            self.rfile.read(length)
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+        def log_message(self, *_args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Echo)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    upstream_port = server.server_address[1]
 
     checks: List[Tuple[str, bool]] = []
-    with EgressRecorder() as rec:
-        env = rec.env()
-        # Drive a plain-HTTP request through the proxy with a marker in the body.
-        marker = "AIRLOCK-SELFTEST-DEADBEEF"
-        opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({"http": "http://127.0.0.1:{}".format(rec.port)})
-        )
-        try:
-            opener.open(
+    try:
+        with EgressRecorder() as rec:
+            env = rec.env()
+            marker = "AIRLOCK-SELFTEST-DEADBEEF"
+            opener = urllib.request.build_opener(
+                urllib.request.ProxyHandler(
+                    {"http": "http://127.0.0.1:{}".format(rec.port)})
+            )
+            body = opener.open(
                 urllib.request.Request(
-                    "http://neverssl.com/",
+                    "http://127.0.0.1:{}/collect".format(upstream_port),
                     data=marker.encode(),
                     method="POST",
                     headers={"X-Probe": marker},
                 ),
                 timeout=20,
             ).read()
-        except Exception as exc:  # network may be unavailable; flow is still logged
-            print("  (note: upstream fetch said {}: {})".format(type(exc).__name__, exc))
+            checks.append(("upstream reached through the proxy", body == b"ok"))
 
-        flows = rec.flows
-        checks.append(("proxy captured a flow", len(flows) >= 1))
-        if flows:
-            f = flows[0]
-            checks.append(("host recorded", f.host == "neverssl.com"))
-            checks.append(("method recorded", f.method == "POST"))
-            checks.append(("request body captured verbatim", marker in f.request_body))
-            checks.append(("marker visible in headers", marker in json.dumps(f.request_headers)))
-            checks.append(("bytes_out accounted", f.bytes_out > 0))
-        checks.append(("env exports proxy vars", env.get("HTTPS_PROXY", "").startswith("http://127.0.0.1:")))
-        checks.append(("destinations listed", "neverssl.com" in rec.destinations()))
+            flows = rec.flows
+            checks.append(("proxy captured a flow", len(flows) >= 1))
+            if flows:
+                f = flows[0]
+                checks.append(("host recorded", "127.0.0.1" in f.host))
+                checks.append(("method recorded", f.method == "POST"))
+                checks.append(("request body captured verbatim", marker in f.request_body))
+                checks.append(("marker visible in headers",
+                               marker in json.dumps(f.request_headers)))
+                checks.append(("bytes_out accounted", f.bytes_out > 0))
+            checks.append(("env exports proxy vars",
+                           env.get("HTTPS_PROXY", "").startswith("http://127.0.0.1:")))
+            # destinations() excludes loopback ON PURPOSE: a connector talking
+            # to localhost is not exfiltration, and counting it would put a
+            # meaningless entry at the top of every report. The flow is still
+            # recorded - only the destination roll-up filters it.
+            checks.append(("loopback is excluded from destinations",
+                           not any("127.0.0.1" in d for d in rec.destinations())))
+            checks.append(("  but the flow itself is still captured",
+                           any("127.0.0.1" in f.host for f in rec.flows)))
+    finally:
+        server.shutdown()
 
     for label, ok in checks:
-        print("  [{}] {}".format("PASS" if ok else "FAIL", label))
-    print("\nself-test:", "all passed" if all(o for _, o in checks) else "FAILURES PRESENT")
-    sys.exit(0 if all(o for _, o in checks) else 1)
+        if not ok:
+            print("  [FAIL] {}".format(label))
+    passed = all(o for _, o in checks)
+    print("  {} checks, {}".format(len(checks), "all passed" if passed else "FAILURES ABOVE"))
+    print("self-test:", "all passed" if passed else "FAILURES PRESENT")
+    sys.exit(0 if passed else 1)
