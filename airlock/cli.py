@@ -410,10 +410,67 @@ def cmd_guard_stdin(argv: Sequence[str]) -> int:
     inter = evaluate_command(command, actor="the agent")
     if inter is None:
         return 0
+
+    from airlock.interdict import should_block
+
+    # Observe is the default, so this path almost always informs and returns 0.
+    # Blocking ordinary automation is how a security tool gets uninstalled, and
+    # a pipeline cannot answer a prompt anyway - it just fails.
+    if not should_block(inter):
+        print(inter.notice(), file=sys.stderr)
+        try:
+            from airlock.daemon import emit
+            emit("command", actor="agent", target=command[:400],
+                 meta={"rule": inter.rule, "notified": True})
+        except Exception:
+            pass
+        return 0
+
     print(inter.render(), file=sys.stderr)
-    print("\n  BLOCKED by airlock. Run `airlock guard \'<cmd>\'` to review "
-          "and approve it.", file=sys.stderr)
+    print("\n  BLOCKED by airlock (strict mode). Review with: "
+          "airlock guard \'<cmd>\'\n  Switch to notify-only with: airlock mode observe",
+          file=sys.stderr)
     return 2
+
+
+# ---------------------------------------------------------------- mode
+
+def cmd_mode(argv: Sequence[str]) -> int:
+    """Show or set whether airlock blocks, or only tells you."""
+    from airlock import interdict
+
+    wanted = next((a for a in argv if not a.startswith("-")), "")
+    if wanted:
+        got = interdict.set_mode(wanted)
+        print("\n  mode set to {}{}{}".format(BOLD, got, RST))
+        if got == interdict.STRICT:
+            print("  {}These five will now be refused before they run:{}".format(DIM, RST))
+            for r in sorted(interdict.BLOCKING_RULES):
+                print("    - {}".format(r))
+            print("  {}Everything else still only notifies.{}".format(DIM, RST))
+        else:
+            print("  {}Nothing will be blocked. You get a notice naming the "
+                  "command,{}".format(DIM, RST))
+            print("  {}what it touches, where it sends data and the "
+                  "consequence.{}".format(DIM, RST))
+        return 0
+
+    current = interdict.mode()
+    _rule("airlock mode — block, or just tell me")
+    print("\n  current    {}{}{}".format(BOLD, current, RST))
+    print("\n  {}observe{}   (default) never blocks. Every finding is reported with"
+          .format(BOLD, RST))
+    print("            what it touches, where it goes, and the consequence.")
+    print("            Right for automation: a pipeline cannot answer a prompt.")
+    print("\n  {}strict{}    additionally refuses five catastrophic, irreversible"
+          .format(BOLD, RST))
+    print("            and unambiguous cases before they run:")
+    for r in sorted(interdict.BLOCKING_RULES):
+        print("              - {}".format(r))
+    print("            Everything else still only notifies, in either mode.")
+    print("\n  {}change it{}  airlock mode observe   |   airlock mode strict"
+          .format(DIM, RST))
+    return 0
 
 
 # ---------------------------------------------------------------- doctor
@@ -599,6 +656,23 @@ LAUNCH_PLIST = os.path.expanduser(
 
 
 def _plist_body(exe: str) -> str:
+    """A launchd job that actually starts.
+
+    Two things this got wrong the first time, both only visible once it ran:
+
+      `python3 -m airlock.cli` cannot work here. launchd starts jobs with a bare
+      environment and no working directory, so the package is not importable and
+      the job died instantly with ModuleNotFoundError - while `launchctl list`
+      still showed it "loaded". Invoking cli.py by absolute path works because
+      the file puts its own repo root on sys.path.
+
+      The error log pointed at the pre-migration location, so the one file that
+      would have explained the crash was written somewhere nobody was looking.
+    """
+    cli = os.path.abspath(__file__)
+    if cli.endswith(".pyc"):
+        cli = cli[:-1]
+    err = os.path.join(_paths.home(), "daemon.err")
     return """<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
   "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -606,15 +680,17 @@ def _plist_body(exe: str) -> str:
 <dict>
   <key>Label</key><string>{label}</string>
   <key>ProgramArguments</key>
-  <array><string>{exe}</string><string>-m</string>
-    <string>airlock.cli</string><string>daemon</string><string>--run</string></array>
+  <array><string>{exe}</string><string>{cli}</string>
+    <string>daemon</string><string>--run</string></array>
+  <key>WorkingDirectory</key><string>{root}</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>60</integer>
-  <key>StandardErrorPath</key><string>{home}/.airlock/daemon.err</string>
+  <key>StandardErrorPath</key><string>{err}</string>
 </dict>
 </plist>
-""".format(label=LAUNCH_LABEL, exe=exe, home=os.path.expanduser("~"))
+""".format(label=LAUNCH_LABEL, exe=exe, cli=cli, err=err,
+           root=os.path.dirname(os.path.dirname(cli)))
 
 
 def cmd_daemon(argv: Sequence[str]) -> int:
@@ -735,8 +811,9 @@ MENU: Sequence[Tuple[str, str, str]] = (
     ("5", "memory", "Check agent long-term memory      (seconds)"),
     ("6", "report", "Write the PDF report"),
     ("7", "probe", "Measure what connectors really do (slow)"),
-    ("8", "daemon", "Background monitor: status / install"),
+    ("8", "on", "Turn continuous protection ON"),
     ("9", "review", "Review anything frozen"),
+    ("m", "mode", "Block, or only notify        (default: notify)"),
     ("0", "doctor", "What is protected, and what is not"),
 )
 
@@ -755,10 +832,13 @@ def cmd_menu(argv: Sequence[str]) -> int:
     base = dmn.anomaly.Baseline.load()
     running = bool(os.popen(
         "launchctl list 2>/dev/null | grep {} | head -1".format(LAUNCH_LABEL)).read().strip())
-    print("  {}monitor: {} · baseline: {} · commands guarded: {}{}".format(
-        DIM, "on" if running else "off", base.maturity,
-        "yes" if os.path.exists(os.path.expanduser("~/.claude/settings.json")) else "?",
-        RST))
+    st = _protection_state()
+    on = st["monitor"] and st["triggers"]
+    print("  {}protection: {}{}{}{}  ·  baseline: {}{}".format(
+        DIM, RST, GRN if on else YEL, "ON" if on else "OFF", DIM,
+        base.maturity, RST))
+    if not on:
+        print("  {}turn it on with:{}  airlock on".format(DIM, RST))
 
     print("")
     for key, name, blurb in MENU:
@@ -780,6 +860,83 @@ def cmd_menu(argv: Sequence[str]) -> int:
             return COMMANDS[name][0]([])
     print("  {}not a choice: {}{}".format(YEL, choice, RST))
     return 2
+
+
+# ---------------------------------------------------------------- on / off
+
+def _protection_state() -> Dict[str, bool]:
+    from airlock import autoscan
+    running = bool(os.popen(
+        "launchctl list 2>/dev/null | grep {} | head -1".format(LAUNCH_LABEL)).read().strip())
+    # autoscan reports state through plan(): a trigger already in place plans as
+    # "skip". Anything still planning "add" is not installed yet. Reading it this
+    # way means there is one source of truth for what is installed, rather than a
+    # status function that can drift away from what install actually does.
+    try:
+        planned = autoscan.plan()
+        triggers = bool(planned) and all(c.action == "skip" for c in planned)
+    except Exception:
+        triggers = False
+    return {"monitor": os.path.exists(LAUNCH_PLIST) or running,
+            "running": running, "triggers": triggers}
+
+
+def cmd_on(argv: Sequence[str]) -> int:
+    """The switch. Turns on continuous protection, both layers.
+
+    No `--apply` here, deliberately. Elsewhere that flag exists because the
+    command's job is to *report* and changing the machine would be a surprise.
+    Typing `airlock on` is not ambiguous, and a switch you have to flick twice
+    is not a switch. What it does instead is print exactly what changed and how
+    to undo it.
+    """
+    only = {a.lstrip("-") for a in argv if a.startswith("--")}
+    want_monitor = not only or "monitor" in only
+    want_guard = not only or "guard" in only
+
+    _rule("airlock on — continuous protection")
+    if want_guard:
+        print("\n  {}Command guard{}  blocks a dangerous command before it runs"
+              .format(BOLD, RST))
+        cmd_auto(["--install", "--apply"])
+    if want_monitor:
+        print("\n  {}Background monitor{}  watches config, connectors and memory"
+              .format(BOLD, RST))
+        cmd_daemon(["--install", "--apply"])
+
+    state = _protection_state()
+    print("")
+    _rule("")
+    print("  {:<20} {}".format("command guard", "{}on{}".format(GRN, RST)
+                               if state["triggers"] else "{}off{}".format(YEL, RST)))
+    print("  {:<20} {}".format("background monitor", "{}on{}".format(GRN, RST)
+                               if state["monitor"] else "{}off{}".format(YEL, RST)))
+    from airlock import interdict
+    m = interdict.mode()
+    print("  {:<20} {}{}{}".format("mode", BOLD, m, RST))
+    if m == interdict.OBSERVE:
+        print("\n  {}Nothing will be blocked.{} You get a notice naming the command,"
+              .format(GRN, RST))
+        print("  what it touches, where it sends data, and the consequence.")
+        print("  {}Want the five catastrophic cases refused too?  airlock mode strict{}"
+              .format(DIM, RST))
+    print("\n  {}Turn it all off with:{}  airlock off".format(DIM, RST))
+    return 0 if (state["triggers"] or state["monitor"]) else 1
+
+
+def cmd_off(argv: Sequence[str]) -> int:
+    """Reverse `airlock on`. Everything it installed, removed."""
+    only = {a.lstrip("-") for a in argv if a.startswith("--")}
+    _rule("airlock off — removing continuous protection")
+    if not only or "guard" in only:
+        cmd_auto(["--uninstall", "--apply"])
+    if not only or "monitor" in only:
+        cmd_daemon(["--uninstall", "--apply"])
+    print("\n  {}Your baselines and history are kept.{} Nothing you scanned is lost;"
+          .format(DIM, RST))
+    print("  {}only the automatic triggers were removed. Re-enable with: airlock on{}"
+          .format(DIM, RST))
+    return 0
 
 
 # ---------------------------------------------------------------- where
@@ -844,6 +1001,9 @@ COMMANDS: Dict[str, Tuple[Callable[[Sequence[str]], int], str]] = {
     "guard":  (cmd_guard,  "freeze dangerous commands before they run"),
     "surface": (cmd_surface, "scan skills, hooks, agents and instructions"),
     "report": (cmd_report, "write a deliverable PDF of every read-only check"),
+    "on":     (cmd_on,     "turn continuous protection ON   (monitor + guard)"),
+    "off":    (cmd_off,    "turn continuous protection OFF"),
+    "mode":   (cmd_mode,   "block dangerous commands, or only notify (default: notify)"),
     "auto": (cmd_auto, "turn automatic scanning on or off"),
     "daemon": (cmd_daemon, "background monitor: status, install, uninstall"),
     "review": (cmd_review, "review and release anything frozen"),
