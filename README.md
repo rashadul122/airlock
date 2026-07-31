@@ -68,6 +68,7 @@ logged into. Removing API keys does not close that door.
 | **Your terminal** | Commands the assistant is about to run on your behalf. | `airlock guard` |
 | **Outbound traffic** | Which of *your real files* just left, and to where. | `airlock watch` |
 | **Config drift** | A connector quietly changing its tools after you approved them (a "rug pull"). | `airlock daemon` |
+| **Agent source code** | The same three capabilities assembled in a file — in **11 languages**. | `airlock code` |
 
 Run `airlock doctor` and it prints your own numbers — how many of each you have.
 They vary enormously between machines; some people have three MCP servers and no
@@ -182,6 +183,9 @@ airlock review          # what got frozen, why, and what happens if you allow it
 airlock watch           # alert me when a sensitive file leaves  (live)
 airlock guard '<cmd>'   # decide whether one command should run
 airlock auto            # automatic triggers on/off
+airlock mode            # block dangerous commands, or only notify
+airlock code [path]     # scan agent source in 11 languages
+airlock inspect         # enumerate connectors without calling any tool
 airlock where           # where airlock keeps its files
 ```
 
@@ -468,7 +472,7 @@ are no dependencies:
 
 ```bash
 for m in canary certs mcpclient safety argen brain sentry toolscan interdict \
-         memory surface autoscan anomaly daemon integrity paths; do python3 airlock/$m.py; done
+         memory surface autoscan anomaly daemon integrity paths codescan; do python3 airlock/$m.py; done
 for m in report trifecta fides_export supabase_sync; do
   python3 airlock/$m.py --self-test; done
 ```
@@ -479,7 +483,7 @@ for m in report trifecta fides_export supabase_sync; do
 python3 examples/redteam.py     # twelve attacks against the real code
 ```
 
-**20 modules · 320+ checks · 12 red-team attacks · CI on Linux and macOS,
+**22 modules · 380+ checks · 12 red-team attacks · CI on Linux and macOS,
 Python 3.9 / 3.11 / 3.13.**
 
 `corpus/` holds measured behaviour for a set of **publicly installable** MCP

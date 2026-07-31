@@ -822,6 +822,7 @@ MENU: Sequence[Tuple[str, str, str]] = (
     ("7", "probe", "Measure what connectors really do (slow)"),
     ("8", "on", "Turn continuous protection ON"),
     ("9", "review", "Review anything frozen"),
+    ("c", "code", "Scan source code (10 languages)"),
     ("m", "mode", "Block, or only notify        (default: notify)"),
     ("0", "doctor", "What is protected, and what is not"),
 )
@@ -869,6 +870,60 @@ def cmd_menu(argv: Sequence[str]) -> int:
             return COMMANDS[name][0]([])
     print("  {}not a choice: {}{}".format(YEL, choice, RST))
     return 2
+
+
+# ---------------------------------------------------------------- code
+
+def cmd_code(argv: Sequence[str]) -> int:
+    """Scan agent SOURCE for the same capability combination, in any language."""
+    from airlock.codescan import scan_tree, render, EXTENSIONS
+
+    targets = [a for a in argv if not a.startswith("-")] or ["."]
+    _rule("airlock code — capability analysis of source")
+    print("  The trifecta assembles in code as easily as in configuration: read")
+    print("  outside content, read private data, send outward. Three ordinary")
+    print("  lines, no CVE, nothing a dependency scanner reports.")
+    print("  {}{} languages · Python via real AST, the rest by pattern{}\n".format(
+        DIM, len(EXTENSIONS), RST))
+
+    total: List[Any] = []
+    for t in targets:
+        root = os.path.abspath(os.path.expanduser(t))
+        if not os.path.exists(root):
+            print("  {}no such path:{} {}".format(YEL, RST, t))
+            continue
+        findings, counts = scan_tree(root)
+        print("  {}{}{}".format(BOLD, _paths.display(root), RST))
+        print(render(findings, counts))
+        print("")
+        total.extend(findings)
+
+    crit = [f for f in total if f.severity == "critical"]
+    _verdict(not crit,
+             "no file combines the capabilities needed to leak",
+             "{} file(s) hold every capability an exfiltration needs".format(len(crit)))
+    return 1 if crit else 0
+
+
+# ---------------------------------------------------------------- inspect
+
+def cmd_inspect(argv: Sequence[str]) -> int:
+    """Enumerate connectors WITHOUT calling any of their tools.
+
+    The middle rung between `scan` and `probe`, and it was written but never
+    reachable: the module existed, worked, and no command led to it. It starts
+    each server and performs exactly three protocol operations - initialize,
+    initialized, tools/list - so it sees what a server does at boot without
+    letting it act. That is the artifact worth approving before `probe` is
+    allowed to call anything.
+    """
+    from airlock.review import main as inspect_main
+
+    _rule("airlock inspect — enumerate without invoking")
+    print("  Starts each connector and asks only what tools it has. No tool is")
+    print("  called. Catches what a server does at boot: hosts it contacts before")
+    print("  doing any work, and tools whose declarations contradict themselves.\n")
+    return inspect_main([a for a in argv if not a.startswith("--")]) or 0
 
 
 # ---------------------------------------------------------------- on / off
@@ -1005,10 +1060,12 @@ COMMANDS: Dict[str, Tuple[Callable[[Sequence[str]], int], str]] = {
     "check":  (cmd_check,  "is my agent configuration safe to run?  (static, instant)"),
     "scan":   (cmd_scan,   "are my connectors' tool descriptions poisoned?"),
     "memory": (cmd_memory, "is my agent's long-term memory intact?"),
+    "inspect": (cmd_inspect, "enumerate connectors without calling any tool"),
     "probe":  (cmd_probe,  "what do my connectors actually do?      (launches them)"),
     "watch":  (cmd_watch,  "alert me when a sensitive file leaves   (live)"),
     "guard":  (cmd_guard,  "freeze dangerous commands before they run"),
     "surface": (cmd_surface, "scan skills, hooks, agents and instructions"),
+    "code":   (cmd_code,   "scan agent SOURCE in 10 languages for the trifecta"),
     "report": (cmd_report, "write a deliverable PDF of every read-only check"),
     "on":     (cmd_on,     "turn continuous protection ON   (monitor + guard)"),
     "off":    (cmd_off,    "turn continuous protection OFF"),

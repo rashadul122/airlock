@@ -150,14 +150,15 @@ def review_server(spec: ServerSpec, workspace: str, use_ca: bool = True) -> Dict
     return out
 
 
-def main() -> int:
-    only = set(a for a in sys.argv[1:] if not a.startswith("-"))
+def main(argv=None) -> int:
+    argv = list(argv if argv is not None else sys.argv[1:])
+    only = set(a for a in argv if not a.startswith("-"))
     specs = [s for s in discover() if s.launchable]
     if only:
         specs = [s for s in specs if s.name in only]
 
-    workspace = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                             "probes", "review-workspace")
+    from airlock import paths
+    workspace = os.path.join(paths.probes(), "inspect-workspace")
     os.makedirs(workspace, exist_ok=True)
 
     results: List[Dict[str, Any]] = []
@@ -169,12 +170,20 @@ def main() -> int:
         print("      {}  tools={}  boot_egress={}  {}s".format(
             status, len(res["tools"]), res["boot_egress"] or "none", res["elapsed_s"]), flush=True)
 
-    out_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "probes")
-    with open(os.path.join(out_dir, "review.json"), "w", encoding="utf-8") as fh:
+    from airlock import paths
+    out = os.path.join(paths.probes(), "inspect.json")
+    with open(out, "w", encoding="utf-8") as fh:
         json.dump(results, fh, indent=2)
-    print("\nwrote {}".format(os.path.join(out_dir, "review.json")))
+    print("\nwrote {}".format(paths.display(out)))
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    # This still LAUNCHES each server process (it only refrains from calling
+    # their tools), so bare execution must not start it by accident.
+    if len(sys.argv) == 1:
+        print(__doc__)
+        print("  python3 airlock/review.py --run          inspect every connector")
+        print("  python3 airlock/review.py <server> ...   inspect only these")
+        raise SystemExit(0)
+    raise SystemExit(main([a for a in sys.argv[1:] if a != "--run"]))

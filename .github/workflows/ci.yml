@@ -21,7 +21,8 @@ jobs:
         run: |
           set -e
           for m in canary certs mcpclient safety argen brain sentry toolscan \
-                   interdict memory surface autoscan anomaly daemon integrity paths; do
+                   interdict memory surface autoscan anomaly daemon integrity paths \
+                   codescan netrecord; do
             echo "== $m"; PYTHONPATH=. python3 airlock/$m.py
           done
           for m in report trifecta fides_export supabase_sync; do
@@ -35,7 +36,7 @@ jobs:
       - name: self-tests without PYTHONPATH
         run: |
           set -e
-          for m in brain memory surface anomaly daemon integrity paths; do
+          for m in brain memory surface anomaly daemon integrity paths codescan; do
             echo "== $m (bare)"; python3 airlock/$m.py
           done
 
@@ -46,6 +47,34 @@ jobs:
           PYTHONPATH=. python3 airlock/cli.py daemon
           PYTHONPATH=. python3 airlock/cli.py review
           PYTHONPATH=. python3 airlock/cli.py where
+          PYTHONPATH=. python3 airlock/cli.py mode
+
+      # Modules that LAUNCH third-party code must never start doing so just
+      # because someone ran the file. Each must exit promptly with usage.
+      # `timeout` is GNU coreutils and is absent on the macOS runner, so the
+      # portable check is written in the language we already depend on.
+      - name: bare execution is inert
+        run: |
+          python3 - <<'EOF'
+          import subprocess, sys
+          bad = []
+          for m in ("label", "review", "public_targets"):
+              p = subprocess.Popen([sys.executable, "airlock/%s.py" % m],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+              try:
+                  p.communicate(timeout=30)
+              except subprocess.TimeoutExpired:
+                  p.kill(); bad.append(m)
+          if bad:
+              sys.exit("these start work without being asked: %s" % ", ".join(bad))
+          print("bare execution is inert")
+          EOF
+
+      # The scanner must not flag itself. It holds every pattern it detects as
+      # quoted text, which is the same false-positive class as security docs
+      # that cite their own payloads.
+      - name: codescan is clean on its own source
+        run: PYTHONPATH=. python3 airlock/cli.py code .
 
       - name: sample report is reproducible
         run: PYTHONPATH=. python3 examples/sample_report.py || true

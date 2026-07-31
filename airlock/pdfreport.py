@@ -440,7 +440,15 @@ def build(path: str, data: Optional[Dict[str, Any]] = None) -> str:
 
 
 if __name__ == "__main__":
-    out = sys.argv[1] if len(sys.argv) > 1 else "airlock-scan-report.pdf"
+    # Default into the standard reports directory, never the working directory.
+    # Running this module bare used to drop a PDF wherever you happened to be,
+    # which for anyone exploring the repo meant an untracked file at its root.
+    if len(sys.argv) > 1:
+        out = sys.argv[1]
+    else:
+        sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        from airlock import paths
+        out = os.path.join(paths.reports(), "airlock-scan-report.pdf")
     data = collect()
     build(out, data)
     size = os.path.getsize(out)

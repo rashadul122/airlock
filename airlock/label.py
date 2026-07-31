@@ -28,6 +28,15 @@ import time
 from dataclasses import dataclass, field, asdict
 from typing import Any, Dict, List, Optional, Sequence
 
+# Running this file directly makes it a top-level module, so the package root is
+# not on sys.path and every `from airlock...` import below fails. This is the
+# same bug that once made surface.py report a clean scan with its detector
+# switched off, so the shim goes ABOVE the package imports, not inside them.
+if __package__ in (None, ""):
+    import os as _os
+    import sys as _sys
+    _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
+
 from airlock.argen import generate, has_path_param
 from airlock.canary import CanaryVault
 from airlock.certs import CertAuthority
@@ -538,4 +547,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
 if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    sys.exit(main())
+    # Probing LAUNCHES every configured connector, which is third-party code and
+    # takes minutes. Running this file bare must not start that by accident - a
+    # curious user or a CI matrix would trigger it just by looking around. The
+    # intent has to be explicit.
+    if len(sys.argv) == 1:
+        print(__doc__ or "airlock probe harness")
+        print("  This LAUNCHES third-party connectors. Nothing runs without intent.\n")
+        print("  python3 airlock/label.py --run          probe every connector")
+        print("  python3 airlock/label.py <server> ...   probe only these")
+        sys.exit(0)
+    sys.exit(main([a for a in sys.argv[1:] if a != "--run"]))

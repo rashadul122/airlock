@@ -17,6 +17,15 @@ from __future__ import annotations
 import os
 from typing import Dict, List, Optional
 
+# Running this file directly makes it a top-level module, so the package root is
+# not on sys.path and every `from airlock...` import below fails. This is the
+# same bug that once made surface.py report a clean scan with its detector
+# switched off, so the shim goes ABOVE the package imports, not inside them.
+if __package__ in (None, ""):
+    import os as _os
+    import sys as _sys
+    _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
+
 from airlock.discover import ServerSpec
 
 # name -> (npx package spec, extra args, needs_granted_dir)
@@ -73,6 +82,14 @@ def specs(workspace: str, only: Optional[List[str]] = None) -> List[ServerSpec]:
 
 
 if __name__ == "__main__":
+    import sys
+    # Probing the public registry LAUNCHES third-party servers over the network
+    # and takes minutes. Bare execution must not start that by accident.
+    if len(sys.argv) == 1:
+        print(__doc__ or "airlock public-registry probe harness")
+        print("\n  This LAUNCHES public MCP servers and writes corpus files.")
+        print("  python3 airlock/public_targets.py --run    probe the public set\n")
+        raise SystemExit(0)
     import json
     import sys
 

@@ -59,6 +59,27 @@ def _yaml_ambiguous(text: str) -> bool:
     return False
 
 
+# A probe command contains the throwaway workspace it was given, and that path
+# sits under the operator's home. The corpus is PUBLISHED data, so a machine
+# path in it is a privacy leak - it discloses a username and a directory layout
+# to everyone who reads the artifact.
+#
+# This lives at the emitter rather than at any one caller on purpose. It was
+# first fixed by sanitising the corpus files by hand, and the very next run of
+# `public_targets.py` wrote the real paths straight back in. A rule enforced
+# where the artifact is produced cannot be bypassed by a caller that forgets.
+_HOME_PATH = re.compile(r"(?:/Users|/home)/[^/\s\"']+/")
+_WIN_PATH = re.compile(r"[A-Za-z]:\\\\?Users\\\\?[^\\\\\s\"']+\\\\?")
+
+
+def redact_paths(text: Any) -> Any:
+    """Replace any user home directory with a neutral placeholder."""
+    if not isinstance(text, str):
+        return text
+    out = _HOME_PATH.sub("/home/user/", text)
+    return _WIN_PATH.sub(r"C:\\Users\\user\\", out)
+
+
 def _scalar(value: Any) -> str:
     if value is None:
         return "null"
@@ -159,7 +180,7 @@ def corpus_entry(server: Dict[str, Any]) -> Dict[str, Any]:
         "corpus_version": CORPUS_VERSION,
         "server": server["server"],
         "scope": server["scope"],
-        "command": server["command"],
+        "command": redact_paths(server["command"]),
         "server_info": server.get("server_info") or {},
         "probe": {
             "method": server.get("probe_method", "differential-canary"),
@@ -280,7 +301,8 @@ def _self_test() -> bool:
 
     # forwards_input=None must survive as null (unknown), never as false.
     entry = corpus_entry({
-        "server": "s", "scope": "t", "command": "c", "server_info": {},
+        "server": "s", "scope": "t",
+        "command": "npx -y srv /Users/alice/work/ws/granted", "server_info": {},
         "boot_destinations": [], "boot_bytes_out": 0, "tools_total": 1,
         "ok": True, "interception": {}, "annotations_present": 0,
         "tools": [{"tool": "t1", "tier": "readonly", "probed": True,
@@ -293,6 +315,17 @@ def _self_test() -> bool:
     checks.append(("forwards_input unknown stays null", "forwards_input: null" in y))
     checks.append(("coverage caveat always present", "caveat:" in y))
     checks.append(("no description key ever emitted", "description" not in y))
+
+    # The corpus is published. A machine path in it discloses a username and a
+    # directory layout to every reader, and hand-sanitising the files did not
+    # hold - the next probe run wrote them straight back.
+    checks.append(("no home directory reaches the corpus", "/Users/alice" not in y))
+    checks.append(("  the path is neutralised, not dropped", "/home/user/" in y))
+    checks.append(("redaction handles linux homes",
+                   redact_paths("/home/bob/ws") == "/home/user/ws"))
+    checks.append(("redaction leaves ordinary paths alone",
+                   redact_paths("/opt/tools/bin") == "/opt/tools/bin"))
+    checks.append(("redaction is type-safe", redact_paths(None) is None))
 
     print("corpus emitter self-test")
     for label, ok in checks:
