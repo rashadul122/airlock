@@ -411,19 +411,28 @@ def cmd_guard_stdin(argv: Sequence[str]) -> int:
     if inter is None:
         return 0
 
-    from airlock.interdict import should_block
+    from airlock.interdict import BLOCKING_RULES, should_block
+
+    blocking = should_block(inter)
+    # The daemon must reach the same verdict as this hook did. It only sees the
+    # spooled event, so the classification travels with it rather than being
+    # re-derived from a rule name alone.
+    try:
+        from airlock.daemon import emit
+        emit("command", actor="agent", target=command[:400],
+             meta={"rule": inter.rule,
+                   "catastrophic": inter.rule in BLOCKING_RULES,
+                   "reason": inter.reason,
+                   "consequence": inter.consequences[0] if inter.consequences else "",
+                   "blocked": blocking})
+    except Exception:
+        pass
 
     # Observe is the default, so this path almost always informs and returns 0.
     # Blocking ordinary automation is how a security tool gets uninstalled, and
     # a pipeline cannot answer a prompt anyway - it just fails.
-    if not should_block(inter):
+    if not blocking:
         print(inter.notice(), file=sys.stderr)
-        try:
-            from airlock.daemon import emit
-            emit("command", actor="agent", target=command[:400],
-                 meta={"rule": inter.rule, "notified": True})
-        except Exception:
-            pass
         return 0
 
     print(inter.render(), file=sys.stderr)

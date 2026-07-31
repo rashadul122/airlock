@@ -255,9 +255,23 @@ def score(obs: Observation, baseline: Baseline,
                       "{} bytes to {}".format(obs.bytes_out, obs.target)]))
 
     if obs.kind == "command" and obs.meta.get("rule"):
+        # A command finding only FREEZES when the emitter marked it catastrophic
+        # AND enforcement is on. Otherwise it is an alert.
+        #
+        # This was FREEZE unconditionally, which meant the hook and the daemon
+        # disagreed: `git push --force main` was correctly allowed at the hook
+        # and then frozen by the daemon a moment later, so a command that ran
+        # fine still left a hold blocking everything after it. One policy has to
+        # govern both paths, or the quiet one silently overrides the considered
+        # one.
+        catastrophic = bool(obs.meta.get("catastrophic"))
         out.append(Anomaly(
-            rule=obs.meta["rule"], response=FREEZE, basis="deterministic",
-            title="Dangerous command: {}".format(obs.meta.get("rule")),
+            rule=obs.meta["rule"],
+            response=FREEZE if catastrophic else ALERT,
+            basis="deterministic",
+            title="{}: {}".format(
+                "Dangerous command" if catastrophic else "Notable command",
+                obs.meta.get("rule")),
             why=obs.meta.get("reason", "matched a destructive command rule"),
             consequence=obs.meta.get("consequence", "irreversible effect on this machine"),
             evidence=[obs.target[:120]]))
@@ -398,9 +412,19 @@ if __name__ == "__main__":
                    bool(a) and a[0].response == FREEZE))
     checks.append(("  and states a consequence", "rotated" in a[0].consequence))
 
-    a = score(ob("command", target="rm -rf ~", meta={"rule": "recursive-delete"}), cold)
+    a = score(ob("command", target="rm -rf ~",
+                 meta={"rule": "recursive-delete", "catastrophic": True}), cold)
     checks.append(("dangerous command freezes on a cold baseline",
                    bool(a) and a[0].response == FREEZE))
+
+    # The daemon must not freeze what the hook let through. `git push --force`
+    # is notable, not catastrophic; freezing it after the fact would block every
+    # later guarded command over something that already ran fine.
+    b = score(ob("command", target="git push --force main",
+                 meta={"rule": "force-push-protected"}), cold)
+    checks.append(("a non-catastrophic command does NOT freeze",
+                   bool(b) and b[0].response == ALERT))
+    checks.append(("  but is still reported", bool(b)))
 
     # ---- behavioural rules must stay SILENT on a cold baseline ----
     checks.append(("novel tool is silent when cold",
