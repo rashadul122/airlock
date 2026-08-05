@@ -75,32 +75,65 @@ def cmd_check(argv: Sequence[str]) -> int:
     except (OSError, ValueError):
         pass
 
+    unmeasured: List[str] = []
     for spec in discover():
         servers.add(spec.name)
         names = measured.get(spec.name)
         if names:
             tools += [(spec.name, n) for n in names if n]
         else:
+            # No measured inventory for THIS server: classify by its name alone.
+            unmeasured.append(spec.name)
             tools.append((spec.name, spec.name))
 
     if not tools:
-        print("  no MCP configuration found")
-        return 2
+        # Not an error, and NOT a pass either.
+        #
+        # This returned 2, so the workflow airlock ships for other people to drop
+        # into their repositories failed on every repository by default: a CI
+        # runner has no home configuration, so `check` found nothing and exited
+        # non-zero. A security tool whose own example workflow is red out of the
+        # box teaches people to ignore it.
+        #
+        # Printing PASS would be worse. Nothing was examined, so there is nothing
+        # to pass. Same rule as the REDUCED CHECK notice below: never let an
+        # absence of measurement read as a clean result.
+        print("\n  {}NOTHING SCANNED{} — no MCP configuration found here.".format(
+            YEL, RST))
+        print("  Looked in your home directory and in {}.".format(
+            _paths.display(os.getcwd())))
+        print("  {}If this machine does run connectors, they are configured "
+              "somewhere\n  airlock does not know about — please open an issue.{}"
+              .format(DIM, RST))
+        return 0
 
     # Without measured tool names this check is DEGRADED: it sees one pseudo-tool
     # per server instead of the real inventory, and a trifecta that is obvious at
     # tool level can disappear at server level. A fresh clone has no corpus
     # (probes/ is gitignored), so silence here would hand a new user a false PASS
     # — the worst possible first result. Say so instead.
-    degraded = not measured
+    # Degraded per SERVER, not per machine.
+    #
+    # This was `not measured` - true only when the corpus was entirely empty. So
+    # a machine holding measurements for some other server suppressed the warning
+    # for servers that had none, and those were still classified by name alone.
+    # The result was a clean PASS with no indication that most of the inventory
+    # had never been measured, which is the false-confidence failure this project
+    # exists to avoid.
+    degraded = bool(unmeasured)
     findings = analyze(tools)
     print(render(findings, total_tools=len(tools), total_servers=len(servers)))
     if degraded:
-        print("  {}REDUCED CHECK{} — no measured tool inventory on this machine.".format(
-            YEL, RST))
-        print("  Server names alone were classified. Run `airlock scan` (seconds, "
-              "launches\n  nothing destructive) or `airlock probe` for the full "
-              "tool-level check.\n")
+        print("  {}REDUCED CHECK{} — {} of {} server(s) have no measured tool "
+              "inventory:".format(YEL, RST, len(unmeasured), len(servers)))
+        shown = ", ".join(sorted(unmeasured)[:6])
+        if len(unmeasured) > 6:
+            shown += ", +{} more".format(len(unmeasured) - 6)
+        print("  {}".format(shown))
+        print("  Their names alone were classified, so a capability a tool does not")
+        print("  advertise in its name is invisible here. Run `airlock scan` (seconds,")
+        print("  launches nothing destructive) or `airlock probe` for the real "
+              "inventory.\n")
     # Case-fold before comparing. trifecta emits "CRITICAL"/"HIGH"; comparing
     # against lowercase silently matched nothing, so the summary reported PASS
     # directly underneath a printed CRITICAL finding. A verdict that contradicts

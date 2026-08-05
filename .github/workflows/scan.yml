@@ -1,8 +1,17 @@
 name: airlock scan
-# Drop this into any repo that ships an agent configuration.
+# Drop this into any repo that ships agent configuration or agent code.
+#
+# Every step here works on a repository that has NO MCP configuration at all,
+# because that is the normal case. An example workflow that fails out of the box
+# teaches people to ignore it, which is worse than not shipping one.
 on:
   pull_request:
+  push:
+    branches: [main]
   schedule: [{ cron: "0 6 * * 1" }]
+
+permissions:
+  contents: read
 
 jobs:
   agent-security:
@@ -12,7 +21,19 @@ jobs:
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - run: curl -fsSL https://raw.githubusercontent.com/rashadul122/airlock/main/install.sh | sh
-      - name: capability partition
-        run: ~/.local/bin/airlock check     # exits 1 on a trifecta violation
+
+      # Source analysis. This is the step that always has something to say in a
+      # repository, in any of eleven languages: does one file read outside
+      # content, reach private data, and send outward?
+      - name: capability analysis of source
+        run: ~/.local/bin/airlock code .
+
+      # Skills, hooks, agent definitions and CLAUDE.md that ship in this repo.
       - name: poisoned skills, hooks and instructions
         run: ~/.local/bin/airlock surface
+
+      # Only meaningful when the repo ships .mcp.json or .claude/settings.json.
+      # Exits 0 with a NOTHING SCANNED notice when it does not, so a repo with no
+      # agent configuration is never reported as broken.
+      - name: capability partition
+        run: ~/.local/bin/airlock check

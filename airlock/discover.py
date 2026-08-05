@@ -163,6 +163,14 @@ def discover() -> List[ServerSpec]:
         (os.path.join(HOME, ".claude", "settings.json"), "user"),
         (os.path.join(HOME, ".claude", "settings.local.json"), "user"),
         (os.path.join(HOME, "Library", "Application Support", "Claude", "claude_desktop_config.json"), "desktop"),
+        # Project-local configuration, relative to where the command was run.
+        # Without these, a repository that SHIPS an MCP config was invisible -
+        # which is exactly the case the CI workflow exists for. On a runner
+        # there is no home configuration at all, so every scan of every repo
+        # found nothing and reported it as an error.
+        (os.path.join(os.getcwd(), ".mcp.json"), "project"),
+        (os.path.join(os.getcwd(), ".claude", "settings.json"), "project"),
+        (os.path.join(os.getcwd(), ".claude", "settings.local.json"), "project"),
     ]
 
     for path, forced_scope in file_scopes:
