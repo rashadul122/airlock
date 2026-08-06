@@ -538,10 +538,30 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     ",".join(t.destinations) or "-", t.capacity_bytes_per_call,
                     fwd, "yes" if t.plaintext_visible else "NO"))
 
+    # MERGE, never replace.
+    #
+    # `airlock probe openverse` used to overwrite the file with a single entry,
+    # silently discarding every other server measured before it. Probing is the
+    # most expensive thing here - it launches third-party code - so throwing the
+    # results away because the next run named a different server is the one
+    # outcome nobody would forgive. Keyed by server, newest wins.
     out = os.path.join(root, "labels.json")
+    merged: Dict[str, Any] = {}
+    try:
+        with open(out, encoding="utf-8") as fh:
+            for entry in json.load(fh) or []:
+                if entry.get("server"):
+                    merged[entry["server"]] = entry
+    except (OSError, ValueError):
+        pass
+    for entry in labels:
+        if entry.get("server"):
+            merged[entry["server"]] = entry
+
     with open(out, "w", encoding="utf-8") as fh:
-        json.dump(labels, fh, indent=2)
-    print("\nwrote {}".format(paths.display(out)))
+        json.dump(sorted(merged.values(), key=lambda e: e.get("server", "")), fh, indent=2)
+    print("\nwrote {} ({} server(s) measured in total)".format(
+        paths.display(out), len(merged)))
     return 0
 
 

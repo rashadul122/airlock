@@ -37,6 +37,7 @@ import base64
 import binascii
 import re
 import shlex
+import sys
 import time
 
 try:
@@ -486,11 +487,34 @@ def evaluate_surface_drift(server: str, pinned: str, observed: str,
 # The gate
 # --------------------------------------------------------------------------
 
+PROMPT_TIMEOUT = 60.0
+
+
 def _tty_prompt(inter: Interdiction) -> str:
+    """Ask a person. Deny if there is no person, or if they do not answer.
+
+    The module docstring promised "a timeout is a denial" and there was no
+    timeout: `input()` blocks forever. So a guard invoked from a script, a hook
+    or any non-interactive context hung indefinitely rather than failing closed.
+    A security gate that stops a pipeline dead is an availability incident, and
+    it is the exact failure the automation-first design elsewhere avoids.
+
+    Two guards now. If stdin is not a terminal there is nobody to ask, so deny
+    at once rather than waiting to discover that. If it IS a terminal, wait a
+    bounded time and treat silence as denial.
+    """
     print(inter.render())
+    if not sys.stdin.isatty():
+        print("  no terminal to ask — denied. Re-run interactively to decide.")
+        return "d"
     try:
-        answer = input("  decision [a/A/d/i]: ").strip()
-    except (EOFError, KeyboardInterrupt):
+        import select
+        ready, _, _ = select.select([sys.stdin], [], [], PROMPT_TIMEOUT)
+        if not ready:
+            print("\n  no answer in {:.0f}s — denied.".format(PROMPT_TIMEOUT))
+            return "d"
+        answer = sys.stdin.readline().strip()
+    except (EOFError, KeyboardInterrupt, OSError, ValueError):
         return "d"
     return answer or "d"
 

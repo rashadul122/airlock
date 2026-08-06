@@ -65,15 +65,29 @@ def cmd_check(argv: Sequence[str]) -> int:
 
     # Prefer measured tool lists when a probe has already run; fall back to the
     # server name alone, which still classifies the common connectors correctly.
-    corpus = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                          "probes", "all-labels.json")
-    measured = {}
-    try:
-        with open(corpus, encoding="utf-8") as fh:
-            for entry in json.load(fh):
-                measured[entry.get("server")] = [t.get("tool") for t in entry.get("tools") or []]
-    except (OSError, ValueError):
-        pass
+    # Read every place measurements can live, newest last so a fresh probe wins.
+    #
+    # This read exactly one path - <repo>/probes/all-labels.json - while `probe`
+    # writes <state>/probes/labels.json. Different directory AND different
+    # filename, so measuring a connector never improved the check that consumes
+    # measurements. The tool's central feedback loop was severed by the move to
+    # a standard state directory, and nothing failed loudly: `check` simply went
+    # on reporting REDUCED forever.
+    measured: Dict[str, List[str]] = {}
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for corpus in (os.path.join(repo_root, "probes", "all-labels.json"),
+                   os.path.join(_paths.probes(), "all-labels.json"),
+                   os.path.join(_paths.probes(), "labels.json")):
+        try:
+            with open(corpus, encoding="utf-8") as fh:
+                entries = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        for entry in entries if isinstance(entries, list) else []:
+            name = entry.get("server")
+            tools_named = [t.get("tool") for t in entry.get("tools") or [] if t.get("tool")]
+            if name and tools_named:
+                measured[name] = tools_named
 
     unmeasured: List[str] = []
     for spec in discover():
@@ -347,18 +361,43 @@ def cmd_surface(argv: Sequence[str]) -> int:
 # ---------------------------------------------------------------- report
 
 def cmd_report(argv: Sequence[str]) -> int:
-    """Run every read-only check and write a deliverable PDF."""
-    from airlock.pdfreport import collect, build
+    """Run every read-only check and write a deliverable report.
 
-    _rule("airlock report — deliverable PDF")
+    Always produces a file. The PDF needs the optional `reportlab` extra; when
+    that is absent this writes Markdown instead rather than failing. It used to
+    raise ModuleNotFoundError straight through to the terminal on a machine that
+    had believed the README's "no dependencies" promise — a traceback where a
+    deliverable should be.
+    """
+    # Data and the text renderer need nothing. The PDF renderer is imported
+    # only if it is actually going to be used.
+    from airlock.reportdata import collect, build_text
+    try:
+        from airlock.pdfreport import build
+        HAVE_REPORTLAB = True
+    except ImportError:
+        build = None
+        HAVE_REPORTLAB = False
+
+    _rule("airlock report — deliverable scan report")
     out = next((a for a in argv if not a.startswith("-")), None)
+    want_text = "--text" in argv or "--md" in argv
+    use_pdf = HAVE_REPORTLAB and not want_text
     if out is None:
-        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        out = os.path.join(_paths.reports(), "airlock-scan-report.pdf")
+        out = os.path.join(_paths.reports(),
+                           "airlock-scan-report.pdf" if use_pdf
+                           else "airlock-scan-report.md")
 
     print("  running checks ...")
     data = collect()
-    build(out, data)
+    if use_pdf:
+        build(out, data)
+    else:
+        build_text(out, data)
+        if not HAVE_REPORTLAB and not want_text:
+            print("  {}format         Markdown — install the PDF extra for a PDF:{}"
+                  .format(DIM, RST))
+            print("  {}               pip install 'reportlab'{}".format(DIM, RST))
     colour = {"critical": RED, "high": YEL, "clear": GRN}[data["verdict"]]
     print("  verdict        {}{}{}".format(colour, data["verdict"].upper(), RST))
     print("  critical/high  {} / {}".format(

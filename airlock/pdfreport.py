@@ -21,6 +21,14 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+# reportlab is an OPTIONAL extra, so importing it at module scope made
+# `collect()` - which needs nothing but the standard library - unreachable
+# without it. The result: `airlock report` died with a raw ModuleNotFoundError
+# traceback on a machine that had followed the README's "no dependencies"
+# promise. The data gathering must work regardless; only rendering a PDF needs
+# the library, so only rendering imports it.
+from airlock.reportdata import collect, build_text  # noqa: F401
+
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
 from reportlab.lib.pagesizes import A4
@@ -30,7 +38,14 @@ from reportlab.platypus import (BaseDocTemplate, Frame, HRFlowable, KeepTogether
                                 PageBreak, PageTemplate, Paragraph, Spacer, Table,
                                 TableStyle)
 
+
 # ---- palette: one accent, muted neutrals, severity chips only ----
+#
+# This module REQUIRES reportlab and imports it plainly at module scope. The
+# caller decides whether to import this module at all - see cli.cmd_report,
+# which falls back to reportdata.build_text. An earlier attempt guarded the
+# import here instead, which merely converted a clear ImportError into a
+# NameError further down the file.
 INK = colors.HexColor("#16191D")
 MUTED = colors.HexColor("#6A727C")
 FAINT = colors.HexColor("#9AA2AC")
@@ -102,65 +117,6 @@ def _chip(text: str, severity: str) -> Table:
 
 
 # ---------------------------------------------------------------- collection
-
-def collect(deep_probe: bool = False) -> Dict[str, Any]:
-    """Run every read-only check. Never launches a connector unless asked."""
-    from airlock.discover import discover
-    from airlock.trifecta import analyze
-    from airlock.memory import scan_all, discover_stores, MemoryBaseline
-    from airlock.sentry import SecretIndex
-
-    data: Dict[str, Any] = {"at": time.time()}
-
-    specs = discover()
-    data["servers_total"] = len(specs)
-    data["servers_local"] = len([s for s in specs if s.launchable])
-
-    # Configuration / capability partition
-    corpus = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                          "probes", "all-labels.json")
-    measured: Dict[str, List[str]] = {}
-    try:
-        import json
-        with open(corpus, encoding="utf-8") as fh:
-            for e in json.load(fh):
-                measured[e.get("server")] = [t.get("tool") for t in e.get("tools") or []]
-    except (OSError, ValueError):
-        pass
-    tools: List[Tuple[str, str]] = []
-    for s in specs:
-        names = measured.get(s.name)
-        tools += [(s.name, n) for n in names if n] if names else [(s.name, s.name)]
-    data["tools_total"] = len(tools)
-    data["trifecta"] = analyze(tools)
-
-    # Memory
-    mem_findings, mem_entries = scan_all()
-    data["memory_findings"] = mem_findings
-    data["memory_entries"] = len(mem_entries)
-    data["memory_stores"] = discover_stores()
-    baseline = MemoryBaseline.load()
-    data["memory_baseline"] = bool(baseline)
-    data["memory_drift"] = baseline.compare(mem_entries) if baseline else []
-
-    # Sensitive files
-    index = SecretIndex().build()
-    data["secret_files"] = index.indexed_files
-    data["secret_fingerprints"] = index.size
-
-    # Pinned tool surfaces
-    pins = os.path.expanduser("~/.airlock-surfaces.json")
-    data["surfaces_pinned"] = os.path.exists(pins)
-
-    # Roll-up
-    crit = len([f for f in data["trifecta"] if f.severity.upper() == "CRITICAL"])
-    high = len([f for f in data["trifecta"] if f.severity.upper() == "HIGH"])
-    crit += len([f for f in mem_findings if f.severity == "critical"])
-    high += len([f for f in mem_findings if f.severity == "high"])
-    high += len(data["memory_drift"])
-    data["counts"] = {"critical": crit, "high": high}
-    data["verdict"] = "critical" if crit else ("high" if high else "clear")
-    return data
 
 
 # ---------------------------------------------------------------- rendering
@@ -408,6 +364,7 @@ def _page_furniture(canvas, doc) -> None:
     canvas.setLineWidth(0.4)
     canvas.line(22 * mm, 16 * mm, w - 22 * mm, 16 * mm)
     canvas.restoreState()
+
 
 
 def build(path: str, data: Optional[Dict[str, Any]] = None) -> str:

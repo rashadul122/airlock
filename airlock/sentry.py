@@ -45,6 +45,7 @@ import math
 import os
 import re
 import secrets
+import sys
 import subprocess
 import time
 import urllib.parse
@@ -421,7 +422,20 @@ def watch(duration: float = 0.0, extra_paths: Sequence[str] = (),
     from airlock.certs import CertAuthority
     from airlock.netrecord import EgressRecorder
 
-    workspace = os.path.expanduser("~/.airlock-sentry-ws")
+    # Line-buffer stdout before anything is printed.
+    #
+    # Python block-buffers stdout when it is not a terminal, so piping this into
+    # a file or a supervisor produced NO output at all - and worse, any alert
+    # raised while running sat in a 4KB buffer that was lost outright if the
+    # process was killed. A live monitor whose alerts can silently evaporate is
+    # worse than no monitor, because it is trusted.
+    try:
+        sys.stdout.reconfigure(line_buffering=True)   # py3.7+
+    except (AttributeError, ValueError):
+        pass
+
+    from airlock import paths as _paths
+    workspace = os.path.join(_paths.state(), "sentry-ws")
     os.makedirs(workspace, exist_ok=True)
 
     print("indexing sensitive files (fingerprints only, no content stored)...")
@@ -453,7 +467,8 @@ def watch(duration: float = 0.0, extra_paths: Sequence[str] = (),
             flows = recorder.flows[cursor:]
             cursor += len(flows)
             for alert in sentry.observe_flows(flows):
-                print("  !! {}  ({})".format(alert.headline(), alert.detail))
+                print("  !! {}  ({})".format(alert.headline(), alert.detail),
+                      flush=True)
             time.sleep(0.5)
     except KeyboardInterrupt:
         pass
